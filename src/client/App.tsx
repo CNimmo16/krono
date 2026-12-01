@@ -5,6 +5,7 @@ import { isTemp, useTimesheetMutations } from "./optimistic";
 import type { Entry, RunningEntry, Task, TaskGroup } from "./api";
 import { authClient } from "./auth";
 import { AuthScreen } from "./AuthScreen";
+import { CURRENCIES, DEFAULT_CURRENCY } from "../shared/currencies";
 import {
   addDays,
   fromInputDate,
@@ -15,7 +16,6 @@ import {
   type PeriodKind,
 } from "./period";
 
-const CURRENCIES = ["USD", "GBP", "EUR", "AUD", "CAD", "NZD", "JPY"];
 const PERIODS: { kind: PeriodKind; label: string }[] = [
   { kind: "today", label: "Today" },
   { kind: "week", label: "This week" },
@@ -56,14 +56,44 @@ function useNow(active: boolean) {
   return now;
 }
 
-function useCurrency() {
-  const [currency, setCurrency] = useState(() => localStorage.getItem("currency") ?? "USD");
-  useEffect(() => localStorage.setItem("currency", currency), [currency]);
-  const fmt = useMemo(
-    () => new Intl.NumberFormat(undefined, { style: "currency", currency }),
+/** The signed-in user's billing currency, saved to their account (changes show instantly). */
+function useCurrency(saved: string | null | undefined) {
+  const [currency, setLocal] = useState<string>(saved ?? DEFAULT_CURRENCY);
+  useEffect(() => {
+    if (saved) setLocal(saved);
+  }, [saved]);
+
+  const setCurrency = (next: string) => {
+    const previous = currency;
+    setLocal(next);
+    authClient.updateUser({ currency: next }).then(
+      (res) => res.error && setLocal(previous),
+      () => setLocal(previous),
+    );
+  };
+
+  // Before currency was stored per account it lived in localStorage; carry that choice over once.
+  useEffect(() => {
+    const legacy = localStorage.getItem("currency");
+    if (legacy === null) return;
+    localStorage.removeItem("currency");
+    const isDefault = (saved ?? DEFAULT_CURRENCY) === DEFAULT_CURRENCY;
+    if (isDefault && legacy !== DEFAULT_CURRENCY && (CURRENCIES as readonly string[]).includes(legacy)) {
+      setCurrency(legacy);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on sign-in
+  }, []);
+
+  const fmt = useMemo(() => new Intl.NumberFormat(undefined, { style: "currency", currency }), [currency]);
+  // Narrow symbol ("$", "£", "€", "¥") for the rate inputs' placeholder.
+  const symbol = useMemo(
+    () =>
+      new Intl.NumberFormat(undefined, { style: "currency", currency, currencyDisplay: "narrowSymbol" })
+        .formatToParts(0)
+        .find((p) => p.type === "currency")?.value ?? currency,
     [currency],
   );
-  return { currency, setCurrency, money: (n: number) => fmt.format(n) };
+  return { currency, setCurrency, symbol, money: (n: number) => fmt.format(n) };
 }
 
 // ---------- app ----------
@@ -72,10 +102,11 @@ export function App() {
   const session = authClient.useSession();
   if (session.isPending) return null;
   if (!session.data) return <AuthScreen />;
-  return <Tracker key={session.data.user.id} email={session.data.user.email} />;
+  const { user } = session.data;
+  return <Tracker key={user.id} email={user.email} savedCurrency={user.currency} />;
 }
 
-function Tracker({ email }: { email: string }) {
+function Tracker({ email, savedCurrency }: { email: string; savedCurrency?: string | null }) {
   const qc = useQueryClient();
   const [period, setPeriod] = useState<Period>(() => presetPeriod("week"));
   const timesheet = useQuery({
@@ -92,7 +123,7 @@ function Tracker({ email }: { email: string }) {
   const running = timesheet.data?.running ?? null;
   const groups = timesheet.data?.groups ?? [];
   const now = useNow(!!running);
-  const { currency, setCurrency, money } = useCurrency();
+  const { currency, setCurrency, symbol, money } = useCurrency(savedCurrency);
 
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   const toggle = (id: number) =>
@@ -188,6 +219,7 @@ function Tracker({ email }: { email: string }) {
             runningEntryId={hasRunning(g) ? running!.entry.id : null}
             now={now}
             money={money}
+            symbol={symbol}
             busy={busy}
             expanded={!collapsed.has(g.task.id)}
             onToggle={() => toggle(g.task.id)}
@@ -380,14 +412,15 @@ function PeriodBar({ period, onChange }: { period: Period; onChange: (p: Period)
 
 // ---------- groups ----------
 
-function RateInput({ rate, onCommit }: { rate: number | null; onCommit: (r: number | null) => void }) {
+function RateInput(props: { rate: number | null; symbol: string; onCommit: (r: number | null) => void }) {
+  const { rate, onCommit } = props;
   const [value, setValue] = useState(rate?.toString() ?? "");
   useEffect(() => setValue(rate?.toString() ?? ""), [rate]);
   return (
     <label className="rate-input small" title="Hourly rate for this task">
       <input
         inputMode="decimal"
-        placeholder="Rate"
+        placeholder={props.symbol}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onBlur={() => parseRate(value) !== rate && onCommit(parseRate(value))}
@@ -669,6 +702,7 @@ function Group(props: {
   runningEntryId: number | null;
   now: number;
   money: (n: number) => string;
+  symbol: string;
   busy: boolean;
   expanded: boolean;
   onToggle: () => void;
@@ -702,7 +736,7 @@ function Group(props: {
           <GroupName name={task.name} onRename={props.onRename} />
           <span className="count">{entries.length}</span>
         </div>
-        <RateInput rate={task.rate} onCommit={props.onRate} />
+        <RateInput rate={task.rate} symbol={props.symbol} onCommit={props.onRate} />
         <span className="group-amount">{task.rate != null ? props.money(amount(total, task.rate)) : ""}</span>
         <span className="group-duration">{formatDuration(total)}</span>
         {isRunning ? (

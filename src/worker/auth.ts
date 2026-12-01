@@ -2,6 +2,7 @@ import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { APIError } from "better-auth/api";
 import { passkey } from "@better-auth/passkey";
 import { z } from "zod";
+import { CURRENCIES, DEFAULT_CURRENCY } from "../shared/currencies";
 
 export type AuthEnv = {
   DB: D1Database;
@@ -24,6 +25,17 @@ export function authOptions(baseURL: string): BetterAuthOptions {
     baseURL,
     basePath: "/api/auth",
     trustedOrigins: [origin],
+    user: {
+      additionalFields: {
+        // Billing currency, set from the picker via POST /api/auth/update-user.
+        currency: {
+          type: "string",
+          required: false,
+          defaultValue: DEFAULT_CURRENCY,
+          validator: { input: z.enum(CURRENCIES) },
+        },
+      },
+    },
     advanced: {
       // The schema is owned by our D1 migrations. Left on, Better Auth introspects every table on each new
       // auth instance (3 D1 round trips) and we build one per request.
