@@ -8,8 +8,13 @@ export const openApiDocumentation = {
 
 const app = new Hono<AppEnv>();
 
+// Registered before the API so its sign-in middleware (which covers all of /api/*) doesn't gate the spec.
+// The handler reads the app's routes when requested, so it still documents everything mounted below.
+app.get(
+  "/api/openapi.json",
+  openAPIRouteHandler(app, { documentation: openApiDocumentation, exclude: [/^\/api\/auth\//] }),
+);
 app.route("/api", api);
-app.get("/api/openapi.json", openAPIRouteHandler(app, { documentation: openApiDocumentation, exclude: [/^\/api\/auth\//] }));
 app.all("/api/*", (c) => c.json({ error: "Not found" }, 404));
 
 // Everything else is the React SPA, served from the static assets binding
