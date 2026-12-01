@@ -6,7 +6,10 @@ const formatters = new Map<string, Intl.NumberFormat>();
 const formatter = (currency: string, display: "symbol" | "narrowSymbol" = "symbol") => {
   const key = `${currency}:${display}`;
   let f = formatters.get(key);
-  if (!f) formatters.set(key, (f = new Intl.NumberFormat(undefined, { style: "currency", currency, currencyDisplay: display })));
+  if (!f) {
+    f = new Intl.NumberFormat(undefined, { style: "currency", currency, currencyDisplay: display });
+    formatters.set(key, f);
+  }
   return f;
 };
 
@@ -14,7 +17,9 @@ export const formatMoney = (amount: number, currency: string) => formatter(curre
 
 /** The locale's symbol for a currency, disambiguated where needed (e.g. "£", "€", "A$", "US$" in en-GB). */
 export const currencySymbol = (currency: string) =>
-  formatter(currency).formatToParts(0).find((p) => p.type === "currency")?.value ?? currency;
+  formatter(currency)
+    .formatToParts(0)
+    .find((p) => p.type === "currency")?.value ?? currency;
 
 const isCurrency = (v: unknown): v is Currency => (CURRENCIES as readonly unknown[]).includes(v);
 

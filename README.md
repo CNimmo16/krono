@@ -24,7 +24,7 @@ npm run dev:worker         # full app on http://localhost:8787
 npm run dev                # optional: Vite with HMR on :5173, proxying /api to :8787
 ```
 
-After changing an API route, run `npm run gen` to refresh `openapi.json` and the generated client.
+Format with `npm run format` (Prettier; CI fails on unformatted code). After changing an API route, run `npm run gen` to refresh `openapi.json` and the generated client.
 After changing Better Auth plugins/options, run `npx tsx scripts/gen-auth-schema.ts` and put the SQL in a new migration.
 
 ## Deploy
@@ -35,10 +35,10 @@ API client is committed → apply D1 migrations (`krono` database) → `wrangler
 
 The workflow needs two repository secrets (Settings → Secrets and variables → Actions):
 
-| Secret | What |
-| --- | --- |
-| `CLOUDFLARE_API_TOKEN` | Krono-account API token: the **Edit Cloudflare Workers** template plus **Account → D1 → Edit** |
-| `BETTER_AUTH_SECRET` | Long random string (`openssl rand -base64 32`); signs sessions, so changing it signs everyone out |
+| Secret                 | What                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN` | Krono-account API token: the **Edit Cloudflare Workers** template plus **Account → D1 → Edit**    |
+| `BETTER_AUTH_SECRET`   | Long random string (`openssl rand -base64 32`); signs sessions, so changing it signs everyone out |
 
 The account id and D1 database id are in `wrangler.jsonc`. To deploy by hand instead, export
 `CLOUDFLARE_API_TOKEN` and run `npm run deploy`; deployed secrets persist, so `BETTER_AUTH_SECRET` only needs
@@ -50,16 +50,16 @@ Everything except `/api/auth/*` and `/api/openapi.json` needs a session cookie (
 Time is grouped by task name; the hourly rate and its currency belong to the task, so they apply to all of its
 entries. Period totals are converted into the display currency chosen in the header.
 
-| Method | Path | |
-| --- | --- | --- |
-| GET | `/api/timesheet?from=&to=` | Entries in `[from, to)` grouped by task, plus the running timer |
-| GET | `/api/tasks` | All tasks (used for name suggestions) |
-| GET | `/api/rates?base=` | Latest exchange rates (ECB reference rates via [Frankfurter](https://frankfurter.dev), cached 1h) |
-| PATCH | `/api/tasks/{id}` | Rename a task and/or set its hourly rate and currency; renaming onto an existing name merges the two |
-| POST | `/api/entries/start` | Start a timer by `taskId` or `name` (find-or-create, with `currency` for new tasks); stops any running one |
-| POST | `/api/entries/{id}/stop` | Stop a timer |
-| PATCH | `/api/entries/{id}` | Adjust start/stop times |
-| DELETE | `/api/entries/{id}` | Delete an entry |
+| Method | Path                       |                                                                                                            |
+| ------ | -------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/timesheet?from=&to=` | Entries in `[from, to)` grouped by task, plus the running timer                                            |
+| GET    | `/api/tasks`               | All tasks (used for name suggestions)                                                                      |
+| GET    | `/api/rates?base=`         | Latest exchange rates (ECB reference rates via [Frankfurter](https://frankfurter.dev), cached 1h)          |
+| PATCH  | `/api/tasks/{id}`          | Rename a task and/or set its hourly rate and currency; renaming onto an existing name merges the two       |
+| POST   | `/api/entries/start`       | Start a timer by `taskId` or `name` (find-or-create, with `currency` for new tasks); stops any running one |
+| POST   | `/api/entries/{id}/stop`   | Stop a timer                                                                                               |
+| PATCH  | `/api/entries/{id}`        | Adjust start/stop times                                                                                    |
+| DELETE | `/api/entries/{id}`        | Delete an entry                                                                                            |
 
 Set `BETTER_AUTH_URL` (e.g. `https://krono.example.com`) if the app is served from a custom domain or behind a proxy;
 otherwise the request origin is used as the passkey relying party.

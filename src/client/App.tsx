@@ -93,7 +93,10 @@ function Tracker({ email }: { email: string }) {
     });
 
   const totalMs = groups.reduce((s, g) => s + groupMs(g, now), 0);
-  const amounts = groups.map((g) => ({ currency: g.task.currency, amount: amount(groupMs(g, now), g.task.rate) }));
+  const amounts = groups.map((g) => ({
+    currency: g.task.currency,
+    amount: amount(groupMs(g, now), g.task.rate),
+  }));
   const needsRates = amounts.some((a) => a.amount > 0 && a.currency !== displayCurrency);
   const rates = useQuery({
     ...getRatesOptions({ query: { base: displayCurrency } }),
@@ -157,9 +160,7 @@ function Tracker({ email }: { email: string }) {
           </div>
         </PeriodHeader>
 
-        {error && (
-          <p className="error">Something went wrong: {String((error as any)?.error ?? error)}</p>
-        )}
+        {error && <p className="error">Something went wrong: {String((error as any)?.error ?? error)}</p>}
 
         {running && !runningShown && (
           <RunningElsewhere
@@ -222,7 +223,11 @@ function TotalAmount(props: { total: PeriodTotal; display: Currency; ratesFailed
     return (
       <span
         className="breakdown"
-        title={props.ratesFailed ? "Exchange rates are unavailable, so totals aren't converted" : "Loading exchange rates…"}
+        title={
+          props.ratesFailed
+            ? "Exchange rates are unavailable, so totals aren't converted"
+            : "Loading exchange rates…"
+        }
       >
         {total.parts.map((p) => formatMoney(p.amount, p.currency)).join(" + ")}
       </span>
@@ -230,7 +235,11 @@ function TotalAmount(props: { total: PeriodTotal; display: Currency; ratesFailed
   }
   return (
     <span
-      title={total.converted ? `Converted to ${props.display} at ECB reference rates from ${total.ratesDate}` : undefined}
+      title={
+        total.converted
+          ? `Converted to ${props.display} at ECB reference rates from ${total.ratesDate}`
+          : undefined
+      }
     >
       {total.converted ? "≈ " : ""}
       {formatMoney(total.amount, props.display)}
@@ -392,7 +401,11 @@ function PeriodHeader(props: { period: Period; onChange: (p: Period) => void; ch
     <section className="period-header">
       <div className="period-main">
         <div className="period-nav">
-          <button className="nav-btn" aria-label="Previous period" onClick={() => onChange(stepPeriod(period, -1))}>
+          <button
+            className="nav-btn"
+            aria-label="Previous period"
+            onClick={() => onChange(stepPeriod(period, -1))}
+          >
             ‹
           </button>
           {/* The visible name is a label for a transparent native <select> laid over it. */}
@@ -597,7 +610,15 @@ function moveToDate(
   now: number,
 ): { body: { startedAt: string; stoppedAt?: string } } | { error: string } {
   const s = new Date(e.startedAt);
-  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate(), s.getHours(), s.getMinutes(), s.getSeconds(), s.getMilliseconds());
+  const start = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+    s.getHours(),
+    s.getMinutes(),
+    s.getSeconds(),
+    s.getMilliseconds(),
+  );
   if (start.getTime() > now) return { error: "Can't be in the future" };
   if (!e.stoppedAt) return { body: { startedAt: start.toISOString() } };
   const stop = new Date(start.getTime() + (Date.parse(e.stoppedAt) - s.getTime()));
@@ -804,7 +825,12 @@ function Group(props: {
           </span>
         </div>
         <div className="c-rate">
-          <RateInput rate={task.rate} currency={task.currency} onCommit={props.onRate} onCurrency={props.onCurrency} />
+          <RateInput
+            rate={task.rate}
+            currency={task.currency}
+            onCommit={props.onRate}
+            onCurrency={props.onCurrency}
+          />
         </div>
         <span className="c-amount group-amount">
           {task.rate != null ? formatMoney(amount(total, task.rate), task.currency) : ""}
@@ -820,7 +846,12 @@ function Group(props: {
             ■
           </button>
         ) : (
-          <button className="c-action round play" title="Start this task" disabled={props.busy} onClick={props.onPlay}>
+          <button
+            className="c-action round play"
+            title="Start this task"
+            disabled={props.busy}
+            onClick={props.onPlay}
+          >
             ▶
           </button>
         )}
@@ -843,7 +874,9 @@ function Group(props: {
                       return null;
                     }}
                   />
-                  <span className="when-sep" aria-hidden="true">·</span>
+                  <span className="when-sep" aria-hidden="true">
+                    ·
+                  </span>
                   <span className="entry-range">
                     <TimeField
                       label="start time"
@@ -916,4 +949,3 @@ function RunningElsewhere(props: { running: RunningEntry; now: number; busy: boo
     </section>
   );
 }
-

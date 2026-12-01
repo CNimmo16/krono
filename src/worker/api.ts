@@ -100,7 +100,12 @@ type TaskRow = { id: number; name: string; rate: number | null; currency: Curren
 type EntryRow = { id: number; task_id: number; started_at: string; stopped_at: string | null };
 type JoinedRow = EntryRow & { name: string; rate: number | null; currency: Currency };
 
-const toTask = (r: TaskRow): z.infer<typeof Task> => ({ id: r.id, name: r.name, rate: r.rate, currency: r.currency });
+const toTask = (r: TaskRow): z.infer<typeof Task> => ({
+  id: r.id,
+  name: r.name,
+  rate: r.rate,
+  currency: r.currency,
+});
 const toEntry = (r: EntryRow): z.infer<typeof Entry> => ({
   id: r.id,
   taskId: r.task_id,
@@ -114,7 +119,8 @@ const toRunning = (r: JoinedRow): z.infer<typeof RunningEntry> => ({
 /** Timestamps are compared as strings in SQL, so always store the canonical UTC form. */
 const iso = (s: string) => new Date(s).toISOString();
 
-const JOINED = "SELECT e.id, e.task_id, e.started_at, e.stopped_at, t.name, t.rate, t.currency FROM entries e JOIN tasks t ON t.id = e.task_id";
+const JOINED =
+  "SELECT e.id, e.task_id, e.started_at, e.stopped_at, t.name, t.rate, t.currency FROM entries e JOIN tasks t ON t.id = e.task_id";
 
 // ---------- helpers ----------
 
@@ -228,7 +234,9 @@ export const api = new Hono<AppEnv>()
       const uid = c.var.user.id;
       const db = c.env.DB;
       const byId = (taskId: number) =>
-        db.prepare("SELECT id, name, rate, currency FROM tasks WHERE id = ? AND user_id = ?").bind(taskId, uid);
+        db
+          .prepare("SELECT id, name, rate, currency FROM tasks WHERE id = ? AND user_id = ?")
+          .bind(taskId, uid);
 
       const task = await byId(id).first<TaskRow>();
       if (!task) return c.json({ error: "Task not found" }, 404);
@@ -247,7 +255,9 @@ export const api = new Hono<AppEnv>()
           // has no rate). SET expressions all see the old row, so the CASE tests the original rate.
           resultId = clash.id;
           stmts.push(
-            db.prepare("UPDATE entries SET task_id = ? WHERE task_id = ? AND user_id = ?").bind(clash.id, id, uid),
+            db
+              .prepare("UPDATE entries SET task_id = ? WHERE task_id = ? AND user_id = ?")
+              .bind(clash.id, id, uid),
             db
               .prepare(
                 "UPDATE tasks SET currency = CASE WHEN rate IS NULL THEN ? ELSE currency END, rate = COALESCE(rate, ?) WHERE id = ?",
@@ -286,7 +296,9 @@ export const api = new Hono<AppEnv>()
       const now = new Date().toISOString();
       let task: TaskRow | null;
       if (taskId !== undefined) {
-        task = await c.env.DB.prepare("SELECT id, name, rate, currency FROM tasks WHERE id = ? AND user_id = ?")
+        task = await c.env.DB.prepare(
+          "SELECT id, name, rate, currency FROM tasks WHERE id = ? AND user_id = ?",
+        )
           .bind(taskId, uid)
           .first<TaskRow>();
         if (!task) return c.json({ error: "Task not found" }, 404);
@@ -301,7 +313,10 @@ export const api = new Hono<AppEnv>()
           .first<TaskRow>();
       }
       const [, inserted] = await c.env.DB.batch<EntryRow>([
-        c.env.DB.prepare("UPDATE entries SET stopped_at = ? WHERE user_id = ? AND stopped_at IS NULL").bind(now, uid),
+        c.env.DB.prepare("UPDATE entries SET stopped_at = ? WHERE user_id = ? AND stopped_at IS NULL").bind(
+          now,
+          uid,
+        ),
         c.env.DB.prepare(
           "INSERT INTO entries (user_id, task_id, started_at) VALUES (?, ?, ?) RETURNING id, task_id, started_at, stopped_at",
         ).bind(uid, task!.id, now),

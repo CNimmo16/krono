@@ -85,7 +85,13 @@ function patchTask(data: Timesheet, id: number, patch: Partial<Task>): Timesheet
 }
 
 /** Swap a temporary id (entry or task) for the server's real one. */
-function replaceIds(data: Timesheet, tempEntry: number, real: Entry, tempTask: number, realTask: Task): Timesheet {
+function replaceIds(
+  data: Timesheet,
+  tempEntry: number,
+  real: Entry,
+  tempTask: number,
+  realTask: Task,
+): Timesheet {
   const fixTask = (t: Task) => (t.id === tempTask ? realTask : t);
   const fixEntry = (e: Entry) => (e.id === tempEntry ? { ...e, id: real.id, taskId: realTask.id } : e);
   return {
@@ -112,7 +118,9 @@ function rollback(qc: QueryClient, snapshot?: [QueryKey, Timesheet | undefined][
 
 function findTask(qc: QueryClient, match: (t: Task) => boolean): Task | undefined {
   for (const [, data] of qc.getQueriesData<Timesheet>({ queryKey: TIMESHEETS })) {
-    const t = data?.groups.find((g) => match(g.task))?.task ?? (data?.running && match(data.running.task) ? data.running.task : undefined);
+    const t =
+      data?.groups.find((g) => match(g.task))?.task ??
+      (data?.running && match(data.running.task) ? data.running.task : undefined);
     if (t) return t;
   }
   for (const [, tasks] of qc.getQueriesData<Task[]>({ queryKey: TASKS })) {
@@ -132,13 +140,20 @@ export function useTimesheetMutations() {
     ...startEntryMutation(),
     onMutate: async ({ body = {} }): Promise<Ctx & { tempEntry: number; tempTask: number }> => {
       const name = body.name?.trim();
-      const task: Task = findTask(qc, (t) => (body.taskId !== undefined ? t.id === body.taskId : t.name === name)) ?? {
+      const task: Task = findTask(qc, (t) =>
+        body.taskId !== undefined ? t.id === body.taskId : t.name === name,
+      ) ?? {
         id: nextTempId--,
         name: name ?? "",
         rate: null,
         currency: body.currency ?? DEFAULT_CURRENCY,
       };
-      const entry: Entry = { id: nextTempId--, taskId: task.id, startedAt: new Date().toISOString(), stoppedAt: null };
+      const entry: Entry = {
+        id: nextTempId--,
+        taskId: task.id,
+        startedAt: new Date().toISOString(),
+        stoppedAt: null,
+      };
       const snapshot = await applyToTimesheets(qc, (d, k) => addRunning(d, k, entry, task));
       return { snapshot, tempEntry: entry.id, tempTask: task.id };
     },
@@ -153,7 +168,9 @@ export function useTimesheetMutations() {
   const stop = useMutation({
     ...stopEntryMutation(),
     onMutate: async ({ path }): Promise<Ctx> => ({
-      snapshot: await applyToTimesheets(qc, (d, k) => patchEntry(d, k, path.id, { stoppedAt: new Date().toISOString() })),
+      snapshot: await applyToTimesheets(qc, (d, k) =>
+        patchEntry(d, k, path.id, { stoppedAt: new Date().toISOString() }),
+      ),
     }),
     onError: (_e, _v, ctx) => rollback(qc, ctx?.snapshot),
     onSettled: settle,

@@ -1,0 +1,6 @@
+# Generated
+src/client/api/
+openapi.json
+dist/
+.wrangler/
+package-lock.json
