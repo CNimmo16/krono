@@ -73,9 +73,10 @@ input { font: inherit; color: inherit; }
   border: none;
   outline: none;
   padding: 7px 0;
-  text-align: right;
+  text-align: left;
   color: var(--text);
 }
+.rate-symbol { margin-right: 1px; }
 .rate-input input::placeholder { color: var(--muted); }
 .rate-input:focus-within { border-color: var(--accent); }
 .rate-input.small input { width: 52px; padding: 5px 0; font-size: 14px; }

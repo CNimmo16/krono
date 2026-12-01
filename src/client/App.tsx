@@ -418,9 +418,10 @@ function RateInput(props: { rate: number | null; symbol: string; onCommit: (r: n
   useEffect(() => setValue(rate?.toString() ?? ""), [rate]);
   return (
     <label className="rate-input small" title="Hourly rate for this task">
+      <span className="rate-symbol">{props.symbol}</span>
       <input
         inputMode="decimal"
-        placeholder={props.symbol}
+        aria-label="Hourly rate"
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onBlur={() => parseRate(value) !== rate && onCommit(parseRate(value))}
