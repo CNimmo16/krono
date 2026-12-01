@@ -24,6 +24,16 @@ export function authOptions(baseURL: string): BetterAuthOptions {
     baseURL,
     basePath: "/api/auth",
     trustedOrigins: [origin],
+    advanced: {
+      // The schema is owned by our D1 migrations. Left on, Better Auth introspects every table on each new
+      // auth instance (3 D1 round trips) and we build one per request.
+      database: { validateSchema: false },
+    },
+    session: {
+      // Validate sessions from a signed cookie for up to 5 minutes instead of a D1 lookup on every request.
+      // Sign-out still clears it immediately; a session revoked elsewhere lingers for at most this long.
+      cookieCache: { enabled: true, maxAge: 5 * 60 },
+    },
     plugins: [
       passkey({
         rpName: "Krono",

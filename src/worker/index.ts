@@ -1,12 +1,15 @@
 import { Hono } from "hono";
 import { openAPIRouteHandler } from "hono-openapi";
 import { api, type AppEnv } from "./api";
+import { serverTiming } from "./timing";
 
 export const openApiDocumentation = {
   info: { title: "Krono API", version: "1.0.0", description: "Simple time tracking" },
 };
 
 const app = new Hono<AppEnv>();
+
+app.use("/api/*", serverTiming());
 
 // Registered before the API so its sign-in middleware (which covers all of /api/*) doesn't gate the spec.
 // The handler reads the app's routes when requested, so it still documents everything mounted below.

@@ -7,6 +7,9 @@
   "workers_dev": true,
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-01",
+  // Run near the D1 primary rather than near the visitor: requests make several D1 calls, so it's
+  // cheaper to pay one long hop to the Worker than one per query.
+  "placement": { "mode": "smart" },
   // hono-openapi's schema adapters lazily import optional Zod v3 helpers; stub them out.
   "alias": {
     "zod-to-json-schema": "./src/worker/shims/not-installed.ts",
