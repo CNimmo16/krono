@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { DeleteEntryData, DeleteEntryErrors, DeleteEntryResponses, GetTimesheetData, GetTimesheetErrors, GetTimesheetResponses, ListTasksData, ListTasksErrors, ListTasksResponses, StartEntryData, StartEntryErrors, StartEntryResponses, StopEntryData, StopEntryErrors, StopEntryResponses, UpdateEntryData, UpdateEntryErrors, UpdateEntryResponses, UpdateTaskData, UpdateTaskErrors, UpdateTaskResponses } from './types.gen';
+import type { DeleteEntryData, DeleteEntryErrors, DeleteEntryResponses, GetRatesData, GetRatesErrors, GetRatesResponses, GetTimesheetData, GetTimesheetErrors, GetTimesheetResponses, ListTasksData, ListTasksErrors, ListTasksResponses, StartEntryData, StartEntryErrors, StartEntryResponses, StopEntryData, StopEntryErrors, StopEntryResponses, UpdateEntryData, UpdateEntryErrors, UpdateEntryResponses, UpdateTaskData, UpdateTaskErrors, UpdateTaskResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -24,14 +24,19 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 export const getTimesheet = <ThrowOnError extends boolean = false>(options: Options<GetTimesheetData, ThrowOnError>): RequestResult<GetTimesheetResponses, GetTimesheetErrors, ThrowOnError> => (options.client ?? client).get<GetTimesheetResponses, GetTimesheetErrors, ThrowOnError>({ url: '/api/timesheet', ...options });
 
 /**
+ * Latest exchange rates (ECB reference rates via Frankfurter, cached for an hour)
+ */
+export const getRates = <ThrowOnError extends boolean = false>(options: Options<GetRatesData, ThrowOnError>): RequestResult<GetRatesResponses, GetRatesErrors, ThrowOnError> => (options.client ?? client).get<GetRatesResponses, GetRatesErrors, ThrowOnError>({ url: '/api/rates', ...options });
+
+/**
  * All tasks, most recently created first
  */
 export const listTasks = <ThrowOnError extends boolean = false>(options?: Options<ListTasksData, ThrowOnError>): RequestResult<ListTasksResponses, ListTasksErrors, ThrowOnError> => (options?.client ?? client).get<ListTasksResponses, ListTasksErrors, ThrowOnError>({ url: '/api/tasks', ...options });
 
 /**
- * Rename a task and/or set its hourly rate (applies to all its entries)
+ * Rename a task and/or set its hourly rate and currency (applies to all its entries)
  *
- * Renaming to the name of another of your tasks merges this task's entries into that one and deletes this task; the response is then the surviving task. Its rate is kept unless it had none.
+ * Renaming to the name of another of your tasks merges this task's entries into that one and deletes this task; the response is then the surviving task. Its rate and currency are kept unless it had no rate.
  */
 export const updateTask = <ThrowOnError extends boolean = false>(options: Options<UpdateTaskData, ThrowOnError>): RequestResult<UpdateTaskResponses, UpdateTaskErrors, ThrowOnError> => (options.client ?? client).patch<UpdateTaskResponses, UpdateTaskErrors, ThrowOnError>({
     url: '/api/tasks/{id}',

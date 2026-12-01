@@ -57,12 +57,26 @@
               "number",
               "null"
             ]
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "GBP",
+              "EUR",
+              "AUD",
+              "CAD",
+              "NZD",
+              "JPY"
+            ],
+            "description": "Currency the rate is in"
           }
         },
         "required": [
           "id",
           "name",
-          "rate"
+          "rate",
+          "currency"
         ],
         "additionalProperties": false
       },
@@ -142,6 +156,61 @@
         ],
         "additionalProperties": false
       },
+      "Rates": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "GBP",
+              "EUR",
+              "AUD",
+              "CAD",
+              "NZD",
+              "JPY"
+            ]
+          },
+          "date": {
+            "type": "string",
+            "description": "Publication date of the rates (YYYY-MM-DD)"
+          },
+          "rates": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "USD",
+                "GBP",
+                "EUR",
+                "AUD",
+                "CAD",
+                "NZD",
+                "JPY"
+              ]
+            },
+            "additionalProperties": {
+              "type": "number"
+            },
+            "required": [
+              "USD",
+              "GBP",
+              "EUR",
+              "AUD",
+              "CAD",
+              "NZD",
+              "JPY"
+            ],
+            "description": "Units of each currency per 1 unit of base"
+          }
+        },
+        "required": [
+          "base",
+          "date",
+          "rates"
+        ],
+        "additionalProperties": false
+      },
       "UpdateTask": {
         "type": "object",
         "properties": {
@@ -160,6 +229,18 @@
                 "type": "null"
               }
             ]
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "GBP",
+              "EUR",
+              "AUD",
+              "CAD",
+              "NZD",
+              "JPY"
+            ]
           }
         }
       },
@@ -176,6 +257,19 @@
             "description": "Start by name; the task is created if new",
             "type": "string",
             "maxLength": 500
+          },
+          "currency": {
+            "description": "Currency for a task created by this call (default USD); existing tasks keep theirs",
+            "type": "string",
+            "enum": [
+              "USD",
+              "GBP",
+              "EUR",
+              "AUD",
+              "CAD",
+              "NZD",
+              "JPY"
+            ]
           }
         }
       },
@@ -263,6 +357,94 @@
         ]
       }
     },
+    "/api/rates": {
+      "get": {
+        "operationId": "getRates",
+        "tags": [
+          "rates"
+        ],
+        "summary": "Latest exchange rates (ECB reference rates via Frankfurter, cached for an hour)",
+        "responses": {
+          "200": {
+            "description": "Rates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rates"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "array",
+                      "items": {}
+                    },
+                    "data": {}
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Rates source unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "base",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "USD",
+                "GBP",
+                "EUR",
+                "AUD",
+                "CAD",
+                "NZD",
+                "JPY"
+              ]
+            },
+            "required": true
+          }
+        ]
+      }
+    },
     "/api/tasks": {
       "get": {
         "operationId": "listTasks",
@@ -303,8 +485,8 @@
         "tags": [
           "tasks"
         ],
-        "summary": "Rename a task and/or set its hourly rate (applies to all its entries)",
-        "description": "Renaming to the name of another of your tasks merges this task's entries into that one and deletes this task; the response is then the surviving task. Its rate is kept unless it had none.",
+        "summary": "Rename a task and/or set its hourly rate and currency (applies to all its entries)",
+        "description": "Renaming to the name of another of your tasks merges this task's entries into that one and deletes this task; the response is then the surviving task. Its rate and currency are kept unless it had no rate.",
         "responses": {
           "200": {
             "description": "The updated (or merged-into) task",

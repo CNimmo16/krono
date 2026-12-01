@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getTimesheetOptions, listTasksOptions } from "./api/@tanstack/react-query.gen";
+import { getRatesOptions, getTimesheetOptions, listTasksOptions } from "./api/@tanstack/react-query.gen";
+import { currencySymbol, formatMoney, periodTotal, useStoredCurrency, type PeriodTotal } from "./money";
 import { isTemp, useTimesheetMutations } from "./optimistic";
 import type { Entry, RunningEntry, Task, TaskGroup } from "./api";
 import { authClient } from "./auth";
 import { AuthScreen } from "./AuthScreen";
-import { CURRENCIES, DEFAULT_CURRENCY } from "../shared/currencies";
+import { CURRENCIES, DEFAULT_CURRENCY, type Currency } from "../shared/currencies";
 import {
   addDays,
   fromInputDate,
@@ -56,57 +57,16 @@ function useNow(active: boolean) {
   return now;
 }
 
-/** The signed-in user's billing currency, saved to their account (changes show instantly). */
-function useCurrency(saved: string | null | undefined) {
-  const [currency, setLocal] = useState<string>(saved ?? DEFAULT_CURRENCY);
-  useEffect(() => {
-    if (saved) setLocal(saved);
-  }, [saved]);
-
-  const setCurrency = (next: string) => {
-    const previous = currency;
-    setLocal(next);
-    authClient.updateUser({ currency: next }).then(
-      (res) => res.error && setLocal(previous),
-      () => setLocal(previous),
-    );
-  };
-
-  // Before currency was stored per account it lived in localStorage; carry that choice over once.
-  useEffect(() => {
-    const legacy = localStorage.getItem("currency");
-    if (legacy === null) return;
-    localStorage.removeItem("currency");
-    const isDefault = (saved ?? DEFAULT_CURRENCY) === DEFAULT_CURRENCY;
-    if (isDefault && legacy !== DEFAULT_CURRENCY && (CURRENCIES as readonly string[]).includes(legacy)) {
-      setCurrency(legacy);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on sign-in
-  }, []);
-
-  const fmt = useMemo(() => new Intl.NumberFormat(undefined, { style: "currency", currency }), [currency]);
-  // Narrow symbol ("$", "£", "€", "¥") for the rate inputs' placeholder.
-  const symbol = useMemo(
-    () =>
-      new Intl.NumberFormat(undefined, { style: "currency", currency, currencyDisplay: "narrowSymbol" })
-        .formatToParts(0)
-        .find((p) => p.type === "currency")?.value ?? currency,
-    [currency],
-  );
-  return { currency, setCurrency, symbol, money: (n: number) => fmt.format(n) };
-}
-
 // ---------- app ----------
 
 export function App() {
   const session = authClient.useSession();
   if (session.isPending) return null;
   if (!session.data) return <AuthScreen />;
-  const { user } = session.data;
-  return <Tracker key={user.id} email={user.email} savedCurrency={user.currency} />;
+  return <Tracker key={session.data.user.id} email={session.data.user.email} />;
 }
 
-function Tracker({ email, savedCurrency }: { email: string; savedCurrency?: string | null }) {
+function Tracker({ email }: { email: string }) {
   const qc = useQueryClient();
   const [period, setPeriod] = useState<Period>(() => presetPeriod("week"));
   const timesheet = useQuery({
@@ -123,7 +83,10 @@ function Tracker({ email, savedCurrency }: { email: string; savedCurrency?: stri
   const running = timesheet.data?.running ?? null;
   const groups = timesheet.data?.groups ?? [];
   const now = useNow(!!running);
-  const { currency, setCurrency, symbol, money } = useCurrency(savedCurrency);
+  // Both remembered in this browser: the currency period totals are shown in, and the one new tasks start in
+  // (whatever was last chosen on a task).
+  const [displayCurrency, setDisplayCurrency] = useStoredCurrency("currency", DEFAULT_CURRENCY);
+  const [lastTaskCurrency, setLastTaskCurrency] = useStoredCurrency("lastTaskCurrency", displayCurrency);
 
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   const toggle = (id: number) =>
@@ -134,7 +97,14 @@ function Tracker({ email, savedCurrency }: { email: string; savedCurrency?: stri
     });
 
   const totalMs = groups.reduce((s, g) => s + groupMs(g, now), 0);
-  const totalAmount = groups.reduce((s, g) => s + amount(groupMs(g, now), g.task.rate), 0);
+  const amounts = groups.map((g) => ({ currency: g.task.currency, amount: amount(groupMs(g, now), g.task.rate) }));
+  const needsRates = amounts.some((a) => a.amount > 0 && a.currency !== displayCurrency);
+  const rates = useQuery({
+    ...getRatesOptions({ query: { base: displayCurrency } }),
+    enabled: needsRates,
+    staleTime: 60 * 60 * 1000,
+  });
+  const total = periodTotal(amounts, displayCurrency, rates.data);
   // A group is "running" only if the running entry itself falls inside the selected period.
   const hasRunning = (g: TaskGroup) => !!running && g.entries.some((e) => e.id === running.entry.id);
   const runningShown = groups.some(hasRunning);
@@ -149,9 +119,9 @@ function Tracker({ email, savedCurrency }: { email: string; savedCurrency?: stri
       <header className="topnav">
         <span className="logo">⏱ Krono</span>
         <div className="user">
-          <label className="currency">
-            Currency
-            <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+          <label className="currency" title="Currency for period totals (converted at current rates)">
+            Totals in
+            <select value={displayCurrency} onChange={(e) => setDisplayCurrency(e.target.value as Currency)}>
               {CURRENCIES.map((c) => (
                 <option key={c}>{c}</option>
               ))}
@@ -175,8 +145,7 @@ function Tracker({ email, savedCurrency }: { email: string; savedCurrency?: stri
           running={running}
           busy={busy}
           tasks={tasks.data ?? []}
-          money={money}
-          onStart={(name) => start.mutate({ body: { name } })}
+          onStart={(name) => start.mutate({ body: { name, currency: lastTaskCurrency } })}
         />
 
         <PeriodBar period={period} onChange={setPeriod} />
@@ -200,7 +169,7 @@ function Tracker({ email, savedCurrency }: { email: string; savedCurrency?: stri
             <span className="muted"> · {periodLabel(period)}</span>
           </span>
           <span className="summary-totals">
-            {totalAmount > 0 && <span className="muted">{money(totalAmount)}</span>}
+            <TotalAmount total={total} display={displayCurrency} ratesFailed={rates.isError} />
             <span>
               Total: <strong>{formatDuration(totalMs)}</strong>
             </span>
@@ -218,12 +187,14 @@ function Tracker({ email, savedCurrency }: { email: string; savedCurrency?: stri
             group={g}
             runningEntryId={hasRunning(g) ? running!.entry.id : null}
             now={now}
-            money={money}
-            symbol={symbol}
             busy={busy}
             expanded={!collapsed.has(g.task.id)}
             onToggle={() => toggle(g.task.id)}
             onRate={(rate) => updateTask.mutate({ path: { id: g.task.id }, body: { rate } })}
+            onCurrency={(currency) => {
+              setLastTaskCurrency(currency);
+              updateTask.mutate({ path: { id: g.task.id }, body: { currency } });
+            }}
             onRename={(name) => updateTask.mutate({ path: { id: g.task.id }, body: { name } })}
             onPlay={() => start.mutate({ body: { taskId: g.task.id } })}
             onStop={(id) => stop.mutate({ path: { id } })}
@@ -236,6 +207,33 @@ function Tracker({ email, savedCurrency }: { email: string; savedCurrency?: stri
   );
 }
 
+// ---------- period total ----------
+
+function TotalAmount(props: { total: PeriodTotal; display: Currency; ratesFailed: boolean }) {
+  const { total } = props;
+  if (total.kind === "none") return null;
+  if (total.kind === "breakdown") {
+    // Mixed currencies without rates: show each subtotal rather than a wrong sum.
+    return (
+      <span
+        className="muted"
+        title={props.ratesFailed ? "Exchange rates are unavailable, so totals aren't converted" : "Loading exchange rates…"}
+      >
+        {total.parts.map((p) => formatMoney(p.amount, p.currency)).join(" + ")}
+      </span>
+    );
+  }
+  return (
+    <span
+      className="muted"
+      title={total.converted ? `Converted to ${props.display} at ECB reference rates from ${total.ratesDate}` : undefined}
+    >
+      {total.converted ? "≈ " : ""}
+      {formatMoney(total.amount, props.display)}
+    </span>
+  );
+}
+
 // ---------- start bar ----------
 
 const MAX_SUGGESTIONS = 8;
@@ -244,7 +242,6 @@ function StartBar(props: {
   running: RunningEntry | null;
   busy: boolean;
   tasks: Task[];
-  money: (n: number) => string;
   onStart: (name: string) => void;
 }) {
   const [name, setName] = useState("");
@@ -331,7 +328,7 @@ function StartBar(props: {
                 onMouseEnter={() => setActive(i)}
               >
                 <span>{t.name}</span>
-                {t.rate != null && <span className="muted">{props.money(t.rate)}/h</span>}
+                {t.rate != null && <span className="muted">{formatMoney(t.rate, t.currency)}/h</span>}
               </li>
             ))}
           </ul>
@@ -412,13 +409,38 @@ function PeriodBar({ period, onChange }: { period: Period; onChange: (p: Period)
 
 // ---------- groups ----------
 
-function RateInput(props: { rate: number | null; symbol: string; onCommit: (r: number | null) => void }) {
+function RateInput(props: {
+  rate: number | null;
+  currency: Currency;
+  onCommit: (r: number | null) => void;
+  onCurrency: (c: Currency) => void;
+}) {
   const { rate, onCommit } = props;
   const [value, setValue] = useState(rate?.toString() ?? "");
   useEffect(() => setValue(rate?.toString() ?? ""), [rate]);
   return (
-    <label className="rate-input small" title="Hourly rate for this task">
-      <span className="rate-symbol">{props.symbol}</span>
+    // A div, not a <label>: it holds two controls (currency select and rate input). Clicking its empty
+    // space still focuses the rate.
+    <div
+      className="rate-input small"
+      title="Hourly rate for this task"
+      onClick={(e) => e.target === e.currentTarget && e.currentTarget.querySelector("input")?.focus()}
+    >
+      {/* The visible symbol is a label for a transparent native <select> laid over it. */}
+      <span className="rate-currency" title="Currency for this task">
+        <span aria-hidden="true">{currencySymbol(props.currency)}</span>
+        <select
+          aria-label="Currency for this task"
+          value={props.currency}
+          onChange={(e) => props.onCurrency(e.target.value as Currency)}
+        >
+          {CURRENCIES.map((c) => (
+            <option key={c} value={c}>
+              {c} ({currencySymbol(c)})
+            </option>
+          ))}
+        </select>
+      </span>
       <input
         inputMode="decimal"
         aria-label="Hourly rate"
@@ -428,7 +450,7 @@ function RateInput(props: { rate: number | null; symbol: string; onCommit: (r: n
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
       />
       <span>/h</span>
-    </label>
+    </div>
   );
 }
 
@@ -702,12 +724,11 @@ function Group(props: {
   group: TaskGroup;
   runningEntryId: number | null;
   now: number;
-  money: (n: number) => string;
-  symbol: string;
   busy: boolean;
   expanded: boolean;
   onToggle: () => void;
   onRate: (rate: number | null) => void;
+  onCurrency: (currency: Currency) => void;
   onRename: (name: string) => void;
   onPlay: () => void;
   onStop: (entryId: number) => void;
@@ -737,8 +758,8 @@ function Group(props: {
           <GroupName name={task.name} onRename={props.onRename} />
           <span className="count">{entries.length}</span>
         </div>
-        <RateInput rate={task.rate} symbol={props.symbol} onCommit={props.onRate} />
-        <span className="group-amount">{task.rate != null ? props.money(amount(total, task.rate)) : ""}</span>
+        <RateInput rate={task.rate} currency={task.currency} onCommit={props.onRate} onCurrency={props.onCurrency} />
+        <span className="group-amount">{task.rate != null ? formatMoney(amount(total, task.rate), task.currency) : ""}</span>
         <span className="group-duration">{formatDuration(total)}</span>
         {isRunning ? (
           <button
@@ -802,7 +823,7 @@ function Group(props: {
                   )}
                 </span>
                 <span className="entry-amount muted">
-                  {task.rate != null ? props.money(amount(ms, task.rate)) : ""}
+                  {task.rate != null ? formatMoney(amount(ms, task.rate), task.currency) : ""}
                 </span>
                 <span className="entry-duration">{formatDuration(ms)}</span>
                 {e.stoppedAt ? (

@@ -3,8 +3,8 @@
 import { queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { deleteEntry, getTimesheet, listTasks, type Options, startEntry, stopEntry, updateEntry, updateTask } from '../sdk.gen';
-import type { DeleteEntryData, DeleteEntryError, DeleteEntryResponse, GetTimesheetData, GetTimesheetError, GetTimesheetResponse, ListTasksData, ListTasksError, ListTasksResponse, StartEntryData, StartEntryError, StartEntryResponse, StopEntryData, StopEntryError, StopEntryResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse, UpdateTaskData, UpdateTaskError, UpdateTaskResponse } from '../types.gen';
+import { deleteEntry, getRates, getTimesheet, listTasks, type Options, startEntry, stopEntry, updateEntry, updateTask } from '../sdk.gen';
+import type { DeleteEntryData, DeleteEntryError, DeleteEntryResponse, GetRatesData, GetRatesError, GetRatesResponse, GetTimesheetData, GetTimesheetError, GetTimesheetResponse, ListTasksData, ListTasksError, ListTasksResponse, StartEntryData, StartEntryError, StartEntryResponse, StopEntryData, StopEntryError, StopEntryResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse, UpdateTaskData, UpdateTaskError, UpdateTaskResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -57,6 +57,24 @@ export const getTimesheetOptions = (options: Options<GetTimesheetData>) => query
     queryKey: getTimesheetQueryKey(options)
 });
 
+export const getRatesQueryKey = (options: Options<GetRatesData>) => createQueryKey('getRates', options);
+
+/**
+ * Latest exchange rates (ECB reference rates via Frankfurter, cached for an hour)
+ */
+export const getRatesOptions = (options: Options<GetRatesData>) => queryOptions<GetRatesResponse, GetRatesError, GetRatesResponse, ReturnType<typeof getRatesQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getRates({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getRatesQueryKey(options)
+});
+
 export const listTasksQueryKey = (options?: Options<ListTasksData>) => createQueryKey('listTasks', options);
 
 /**
@@ -76,9 +94,9 @@ export const listTasksOptions = (options?: Options<ListTasksData>) => queryOptio
 });
 
 /**
- * Rename a task and/or set its hourly rate (applies to all its entries)
+ * Rename a task and/or set its hourly rate and currency (applies to all its entries)
  *
- * Renaming to the name of another of your tasks merges this task's entries into that one and deletes this task; the response is then the surviving task. Its rate is kept unless it had none.
+ * Renaming to the name of another of your tasks merges this task's entries into that one and deletes this task; the response is then the surviving task. Its rate and currency are kept unless it had no rate.
  */
 export const updateTaskMutation = (options?: Partial<Options<UpdateTaskData>>): UseMutationOptions<UpdateTaskResponse, UpdateTaskError, Options<UpdateTaskData>> => {
     const mutationOptions: UseMutationOptions<UpdateTaskResponse, UpdateTaskError, Options<UpdateTaskData>> = {

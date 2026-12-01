@@ -47,14 +47,16 @@ setting once (`npx wrangler secret put BETTER_AUTH_SECRET`) if CI has never depl
 ## API
 
 Everything except `/api/auth/*` and `/api/openapi.json` needs a session cookie (401 otherwise).
-Time is grouped by task name; the hourly rate belongs to the task, so it applies to all of its entries.
+Time is grouped by task name; the hourly rate and its currency belong to the task, so they apply to all of its
+entries. Period totals are converted into the display currency chosen in the header.
 
 | Method | Path | |
 | --- | --- | --- |
 | GET | `/api/timesheet?from=&to=` | Entries in `[from, to)` grouped by task, plus the running timer |
 | GET | `/api/tasks` | All tasks (used for name suggestions) |
-| PATCH | `/api/tasks/{id}` | Rename a task and/or set its hourly rate; renaming onto an existing name merges the two |
-| POST | `/api/entries/start` | Start a timer by `taskId` or `name` (find-or-create); stops any running one |
+| GET | `/api/rates?base=` | Latest exchange rates (ECB reference rates via [Frankfurter](https://frankfurter.dev), cached 1h) |
+| PATCH | `/api/tasks/{id}` | Rename a task and/or set its hourly rate and currency; renaming onto an existing name merges the two |
+| POST | `/api/entries/start` | Start a timer by `taskId` or `name` (find-or-create, with `currency` for new tasks); stops any running one |
 | POST | `/api/entries/{id}/stop` | Stop a timer |
 | PATCH | `/api/entries/{id}` | Adjust start/stop times |
 | DELETE | `/api/entries/{id}` | Delete an entry |

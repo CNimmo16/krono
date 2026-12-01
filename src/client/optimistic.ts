@@ -9,6 +9,7 @@ import {
   updateTaskMutation,
 } from "./api/@tanstack/react-query.gen";
 import type { Entry, Task, TaskGroup, Timesheet } from "./api";
+import { DEFAULT_CURRENCY } from "../shared/currencies";
 
 type TimesheetKey = [{ _id: "getTimesheet"; query: { from: string; to: string } }];
 const TIMESHEETS = [{ _id: "getTimesheet" }];
@@ -135,6 +136,7 @@ export function useTimesheetMutations() {
         id: nextTempId--,
         name: name ?? "",
         rate: null,
+        currency: body.currency ?? DEFAULT_CURRENCY,
       };
       const entry: Entry = { id: nextTempId--, taskId: task.id, startedAt: new Date().toISOString(), stoppedAt: null };
       const snapshot = await applyToTimesheets(qc, (d, k) => addRunning(d, k, entry, task));
@@ -177,13 +179,14 @@ export function useTimesheetMutations() {
 
   const updateTask = useMutation({
     ...updateTaskMutation(),
-    // Rates update instantly; renames wait for the server because they may merge two groups.
-    onMutate: async ({ path, body = {} }): Promise<Ctx> => ({
-      snapshot:
-        body.rate !== undefined && body.name === undefined
-          ? await applyToTimesheets(qc, (d) => patchTask(d, path.id, { rate: body.rate }))
-          : [],
-    }),
+    // Rate and currency changes are instant; renames wait for the server because they may merge two groups.
+    onMutate: async ({ path, body = {} }): Promise<Ctx> => {
+      if (body.name !== undefined) return { snapshot: [] };
+      const patch: Partial<Task> = {};
+      if (body.rate !== undefined) patch.rate = body.rate;
+      if (body.currency !== undefined) patch.currency = body.currency;
+      return { snapshot: await applyToTimesheets(qc, (d) => patchTask(d, path.id, patch)) };
+    },
     onError: (_e, _v, ctx) => rollback(qc, ctx?.snapshot),
     onSettled: settle,
   });

@@ -76,7 +76,6 @@ input { font: inherit; color: inherit; }
   text-align: left;
   color: var(--text);
 }
-.rate-symbol { margin-right: 1px; }
 .rate-input input::placeholder { color: var(--muted); }
 .rate-input:focus-within { border-color: var(--accent); }
 .rate-input.small input { width: 52px; padding: 5px 0; font-size: 14px; }
@@ -438,3 +437,16 @@ input { font: inherit; color: inherit; }
   width: 118px;
 }
 .date-input.invalid { border-color: var(--red); }
+
+/* ---- per-task currency (a transparent native select over the symbol) ---- */
+.rate-currency { position: relative; display: inline-flex; align-items: center; margin-right: 2px; }
+.rate-currency select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 14px;
+}
+.rate-currency:hover > span { color: var(--accent-dark); text-decoration: underline dotted; }
+.rate-currency:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 2px; }

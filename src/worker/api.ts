@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { describeRoute, resolver, validator } from "hono-openapi";
 import { z } from "zod";
 import { createAuth, type Auth, type AuthEnv, type SessionUser } from "./auth";
+import { CURRENCIES, DEFAULT_CURRENCY } from "../shared/currencies";
+import { getRates } from "./rates";
 
 export type Bindings = AuthEnv & { ASSETS: Fetcher };
 export type AppEnv = { Bindings: Bindings; Variables: { auth: Auth; user: SessionUser } };
@@ -13,6 +15,7 @@ const Task = z
     id: z.number().int(),
     name: z.string(),
     rate: z.number().nullable().describe("Hourly rate for every entry of this task; null when unbilled"),
+    currency: z.enum(CURRENCIES).describe("Currency the rate is in"),
   })
   .meta({ ref: "Task" });
 
@@ -42,6 +45,10 @@ const StartEntry = z
   .object({
     taskId: z.number().int().positive().optional().describe("Restart an existing task"),
     name: z.string().max(500).optional().describe("Start by name; the task is created if new"),
+    currency: z
+      .enum(CURRENCIES)
+      .optional()
+      .describe("Currency for a task created by this call (default USD); existing tasks keep theirs"),
   })
   .refine((b) => b.taskId !== undefined || b.name !== undefined, "Provide taskId or name")
   .meta({ ref: "StartEntry" });
@@ -54,6 +61,7 @@ const UpdateTask = z
       .optional()
       .describe("Rename. If another task already has this name, the two are merged into it."),
     rate: z.number().nonnegative().nullable().optional(),
+    currency: z.enum(CURRENCIES).optional(),
   })
   .meta({ ref: "UpdateTask" });
 
@@ -74,16 +82,25 @@ const Period = z
   })
   .refine((p) => Date.parse(p.from) < Date.parse(p.to), "from must be before to");
 
+const Rates = z
+  .object({
+    base: z.enum(CURRENCIES),
+    date: z.string().describe("Publication date of the rates (YYYY-MM-DD)"),
+    rates: z.record(z.enum(CURRENCIES), z.number()).describe("Units of each currency per 1 unit of base"),
+  })
+  .meta({ ref: "Rates" });
+
 const ErrorBody = z.object({ error: z.string() }).meta({ ref: "Error" });
 const IdParam = z.object({ id: z.coerce.number().int().positive() });
 
 // ---------- rows ----------
 
-type TaskRow = { id: number; name: string; rate: number | null };
+type Currency = (typeof CURRENCIES)[number];
+type TaskRow = { id: number; name: string; rate: number | null; currency: Currency };
 type EntryRow = { id: number; task_id: number; started_at: string; stopped_at: string | null };
-type JoinedRow = EntryRow & { name: string; rate: number | null };
+type JoinedRow = EntryRow & { name: string; rate: number | null; currency: Currency };
 
-const toTask = (r: TaskRow): z.infer<typeof Task> => ({ id: r.id, name: r.name, rate: r.rate });
+const toTask = (r: TaskRow): z.infer<typeof Task> => ({ id: r.id, name: r.name, rate: r.rate, currency: r.currency });
 const toEntry = (r: EntryRow): z.infer<typeof Entry> => ({
   id: r.id,
   taskId: r.task_id,
@@ -92,12 +109,12 @@ const toEntry = (r: EntryRow): z.infer<typeof Entry> => ({
 });
 const toRunning = (r: JoinedRow): z.infer<typeof RunningEntry> => ({
   entry: toEntry(r),
-  task: toTask({ id: r.task_id, name: r.name, rate: r.rate }),
+  task: toTask({ id: r.task_id, name: r.name, rate: r.rate, currency: r.currency }),
 });
 /** Timestamps are compared as strings in SQL, so always store the canonical UTC form. */
 const iso = (s: string) => new Date(s).toISOString();
 
-const JOINED = "SELECT e.id, e.task_id, e.started_at, e.stopped_at, t.name, t.rate FROM entries e JOIN tasks t ON t.id = e.task_id";
+const JOINED = "SELECT e.id, e.task_id, e.started_at, e.stopped_at, t.name, t.rate, t.currency FROM entries e JOIN tasks t ON t.id = e.task_id";
 
 // ---------- helpers ----------
 
@@ -154,6 +171,28 @@ export const api = new Hono<AppEnv>()
     },
   )
   .get(
+    "/rates",
+    describeRoute({
+      operationId: "getRates",
+      tags: ["rates"],
+      summary: "Latest exchange rates (ECB reference rates via Frankfurter, cached for an hour)",
+      responses: {
+        200: json(Rates, "Rates"),
+        401: unauthorized,
+        502: json(ErrorBody, "Rates source unavailable"),
+      },
+    }),
+    validator("query", z.object({ base: z.enum(CURRENCIES) })),
+    async (c) => {
+      try {
+        return c.json(await getRates(c.req.valid("query").base), 200);
+      } catch (e) {
+        console.error("rates", e);
+        return c.json({ error: "Exchange rates are unavailable right now" }, 502);
+      }
+    },
+  )
+  .get(
     "/tasks",
     describeRoute({
       operationId: "listTasks",
@@ -163,7 +202,7 @@ export const api = new Hono<AppEnv>()
     }),
     async (c) => {
       const { results } = await c.env.DB.prepare(
-        "SELECT id, name, rate FROM tasks WHERE user_id = ? ORDER BY created_at DESC",
+        "SELECT id, name, rate, currency FROM tasks WHERE user_id = ? ORDER BY created_at DESC",
       )
         .bind(c.var.user.id)
         .all<TaskRow>();
@@ -175,10 +214,10 @@ export const api = new Hono<AppEnv>()
     describeRoute({
       operationId: "updateTask",
       tags: ["tasks"],
-      summary: "Rename a task and/or set its hourly rate (applies to all its entries)",
+      summary: "Rename a task and/or set its hourly rate and currency (applies to all its entries)",
       description:
         "Renaming to the name of another of your tasks merges this task's entries into that one and deletes " +
-        "this task; the response is then the surviving task. Its rate is kept unless it had none.",
+        "this task; the response is then the surviving task. Its rate and currency are kept unless it had no rate.",
       responses: { 200: json(Task, "The updated (or merged-into) task"), 401: unauthorized, 404: notFound },
     }),
     validator("param", IdParam),
@@ -189,7 +228,7 @@ export const api = new Hono<AppEnv>()
       const uid = c.var.user.id;
       const db = c.env.DB;
       const byId = (taskId: number) =>
-        db.prepare("SELECT id, name, rate FROM tasks WHERE id = ? AND user_id = ?").bind(taskId, uid);
+        db.prepare("SELECT id, name, rate, currency FROM tasks WHERE id = ? AND user_id = ?").bind(taskId, uid);
 
       const task = await byId(id).first<TaskRow>();
       if (!task) return c.json({ error: "Task not found" }, 404);
@@ -200,15 +239,20 @@ export const api = new Hono<AppEnv>()
 
       if (name !== undefined && name !== task.name) {
         const clash = await db
-          .prepare("SELECT id, name, rate FROM tasks WHERE user_id = ? AND name = ?")
+          .prepare("SELECT id, name, rate, currency FROM tasks WHERE user_id = ? AND name = ?")
           .bind(uid, name)
           .first<TaskRow>();
         if (clash) {
-          // Merge into the existing task: move entries over, keep its rate (or inherit ours if it has none).
+          // Merge into the existing task: move entries over, keep its rate and currency (or inherit ours if it
+          // has no rate). SET expressions all see the old row, so the CASE tests the original rate.
           resultId = clash.id;
           stmts.push(
             db.prepare("UPDATE entries SET task_id = ? WHERE task_id = ? AND user_id = ?").bind(clash.id, id, uid),
-            db.prepare("UPDATE tasks SET rate = COALESCE(rate, ?) WHERE id = ?").bind(task.rate, clash.id),
+            db
+              .prepare(
+                "UPDATE tasks SET currency = CASE WHEN rate IS NULL THEN ? ELSE currency END, rate = COALESCE(rate, ?) WHERE id = ?",
+              )
+              .bind(task.currency, task.rate, clash.id),
             db.prepare("DELETE FROM tasks WHERE id = ? AND user_id = ?").bind(id, uid),
           );
         } else {
@@ -217,6 +261,9 @@ export const api = new Hono<AppEnv>()
       }
       if (body.rate !== undefined) {
         stmts.push(db.prepare("UPDATE tasks SET rate = ? WHERE id = ?").bind(body.rate, resultId));
+      }
+      if (body.currency !== undefined) {
+        stmts.push(db.prepare("UPDATE tasks SET currency = ? WHERE id = ?").bind(body.currency, resultId));
       }
       stmts.push(byId(resultId));
 
@@ -234,23 +281,23 @@ export const api = new Hono<AppEnv>()
     }),
     validator("json", StartEntry),
     async (c) => {
-      const { taskId, name } = c.req.valid("json");
+      const { taskId, name, currency } = c.req.valid("json");
       const uid = c.var.user.id;
       const now = new Date().toISOString();
       let task: TaskRow | null;
       if (taskId !== undefined) {
-        task = await c.env.DB.prepare("SELECT id, name, rate FROM tasks WHERE id = ? AND user_id = ?")
+        task = await c.env.DB.prepare("SELECT id, name, rate, currency FROM tasks WHERE id = ? AND user_id = ?")
           .bind(taskId, uid)
           .first<TaskRow>();
         if (!task) return c.json({ error: "Task not found" }, 404);
       } else {
         // Find-or-create by name; the no-op update makes RETURNING yield the existing row too.
         task = await c.env.DB.prepare(
-          `INSERT INTO tasks (user_id, name, created_at) VALUES (?, ?, ?)
+          `INSERT INTO tasks (user_id, name, currency, created_at) VALUES (?, ?, ?, ?)
            ON CONFLICT (user_id, name) DO UPDATE SET name = excluded.name
-           RETURNING id, name, rate`,
+           RETURNING id, name, rate, currency`,
         )
-          .bind(uid, name!.trim(), now)
+          .bind(uid, name!.trim(), currency ?? DEFAULT_CURRENCY, now)
           .first<TaskRow>();
       }
       const [, inserted] = await c.env.DB.batch<EntryRow>([

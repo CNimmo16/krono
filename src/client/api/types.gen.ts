@@ -24,6 +24,10 @@ export type Task = {
      * Hourly rate for every entry of this task; null when unbilled
      */
     rate: number | null;
+    /**
+     * Currency the rate is in
+     */
+    currency: 'USD' | 'GBP' | 'EUR' | 'AUD' | 'CAD' | 'NZD' | 'JPY';
 };
 
 export type RunningEntry = {
@@ -54,12 +58,27 @@ export type Error = {
     error: string;
 };
 
+export type Rates = {
+    base: 'USD' | 'GBP' | 'EUR' | 'AUD' | 'CAD' | 'NZD' | 'JPY';
+    /**
+     * Publication date of the rates (YYYY-MM-DD)
+     */
+    date: string;
+    /**
+     * Units of each currency per 1 unit of base
+     */
+    rates: {
+        [key: string]: number;
+    };
+};
+
 export type UpdateTask = {
     /**
      * Rename. If another task already has this name, the two are merged into it.
      */
     name?: string;
     rate?: number | null;
+    currency?: 'USD' | 'GBP' | 'EUR' | 'AUD' | 'CAD' | 'NZD' | 'JPY';
 };
 
 export type StartEntry = {
@@ -71,6 +90,10 @@ export type StartEntry = {
      * Start by name; the task is created if new
      */
     name?: string;
+    /**
+     * Currency for a task created by this call (default USD); existing tasks keep theirs
+     */
+    currency?: 'USD' | 'GBP' | 'EUR' | 'AUD' | 'CAD' | 'NZD' | 'JPY';
 };
 
 export type UpdateEntry = {
@@ -118,6 +141,45 @@ export type GetTimesheetResponses = {
 };
 
 export type GetTimesheetResponse = GetTimesheetResponses[keyof GetTimesheetResponses];
+
+export type GetRatesData = {
+    body?: never;
+    path?: never;
+    query: {
+        base: 'USD' | 'GBP' | 'EUR' | 'AUD' | 'CAD' | 'NZD' | 'JPY';
+    };
+    url: '/api/rates';
+};
+
+export type GetRatesErrors = {
+    /**
+     * Validation Error
+     */
+    400: {
+        success: false;
+        error: Array<unknown>;
+        data: unknown;
+    };
+    /**
+     * Not signed in
+     */
+    401: Error;
+    /**
+     * Rates source unavailable
+     */
+    502: Error;
+};
+
+export type GetRatesError = GetRatesErrors[keyof GetRatesErrors];
+
+export type GetRatesResponses = {
+    /**
+     * Rates
+     */
+    200: Rates;
+};
+
+export type GetRatesResponse = GetRatesResponses[keyof GetRatesResponses];
 
 export type ListTasksData = {
     body?: never;
