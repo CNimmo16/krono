@@ -8,7 +8,7 @@ import {
   stopEntryMutation,
   updateTaskMutation,
 } from "./api/@tanstack/react-query.gen";
-import type { Entry, RunningEntry, TaskGroup } from "./api";
+import type { Entry, RunningEntry, Task, TaskGroup } from "./api";
 import { authClient } from "./auth";
 import { AuthScreen } from "./AuthScreen";
 import {
@@ -154,7 +154,8 @@ function Tracker({ email }: { email: string }) {
         <StartBar
           running={running}
           busy={busy}
-          taskNames={tasks.data?.map((t) => t.name).filter(Boolean) ?? []}
+          tasks={tasks.data ?? []}
+          money={money}
           onStart={(name) => start.mutateAsync({ body: { name } })}
         />
 
@@ -215,37 +216,105 @@ function Tracker({ email }: { email: string }) {
 
 // ---------- start bar ----------
 
+const MAX_SUGGESTIONS = 8;
+
 function StartBar(props: {
   running: RunningEntry | null;
   busy: boolean;
-  taskNames: string[];
+  tasks: Task[];
+  money: (n: number) => string;
   onStart: (name: string) => Promise<unknown>;
 }) {
   const [name, setName] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
   const blocked = !!props.running;
+
+  // Existing tasks (most recent first) whose name contains what's typed; an exact match adds nothing.
+  const query = name.trim().toLowerCase();
+  const suggestions = props.tasks
+    .filter((t) => t.name && t.name.toLowerCase().includes(query) && t.name.toLowerCase() !== query)
+    .slice(0, MAX_SUGGESTIONS);
+  const showList = open && suggestions.length > 0;
+
+  const choose = (t: Task) => {
+    setName(t.name);
+    setOpen(false);
+    setActive(-1);
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (blocked || props.busy) return;
+    setOpen(false);
     await props.onStart(name);
     setName("");
   };
 
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!showList) return setOpen(true);
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      // Cycle through -1 (nothing highlighted) and 0..n-1.
+      const n = suggestions.length + 1;
+      setActive((i) => ((i + 1 + step + n) % n) - 1);
+    } else if (e.key === "Enter" && showList && active >= 0 && active < suggestions.length) {
+      e.preventDefault(); // pick the highlighted suggestion instead of submitting
+      choose(suggestions[active]);
+    } else if (e.key === "Escape" && showList) {
+      e.preventDefault();
+      setOpen(false);
+      setActive(-1);
+    }
+  };
+
   return (
     <form className="timer" onSubmit={submit}>
-      <input
-        className="timer-desc"
-        placeholder="What are you working on?"
-        list="task-names"
-        value={name}
-        autoFocus
-        onChange={(e) => setName(e.target.value)}
-      />
-      <datalist id="task-names">
-        {props.taskNames.map((n) => (
-          <option key={n} value={n} />
-        ))}
-      </datalist>
+      <div className="combo">
+        <input
+          className="timer-desc"
+          placeholder="What are you working on?"
+          role="combobox"
+          aria-expanded={showList}
+          aria-controls="task-suggestions"
+          aria-autocomplete="list"
+          aria-activedescendant={showList && active >= 0 ? `task-suggestion-${active}` : undefined}
+          autoComplete="off"
+          value={name}
+          autoFocus
+          onChange={(e) => {
+            setName(e.target.value);
+            setOpen(true);
+            setActive(-1);
+          }}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
+          onKeyDown={onKeyDown}
+        />
+        {showList && (
+          <ul className="suggestions" id="task-suggestions" role="listbox">
+            {suggestions.map((t, i) => (
+              <li
+                key={t.id}
+                id={`task-suggestion-${i}`}
+                role="option"
+                aria-selected={i === active}
+                className={i === active ? "active" : ""}
+                // mousedown (not click) so it fires before the input's blur closes the list
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  choose(t);
+                }}
+                onMouseEnter={() => setActive(i)}
+              >
+                <span>{t.name}</span>
+                {t.rate != null && <span className="muted">{props.money(t.rate)}/h</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       {/* Disabled buttons swallow hover events, so the tooltip lives on a focusable wrapper. */}
       <span
         className={`tooltip-wrap ${blocked ? "has-tooltip" : ""}`}
