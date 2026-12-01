@@ -39,6 +39,7 @@ body {
   border-bottom: 1px solid var(--border);
 }
 .logo {
+  white-space: nowrap;
   font-weight: 700;
   font-size: 18px;
   color: var(--accent-dark);
@@ -49,6 +50,7 @@ body {
   align-items: center;
   font-size: 13px;
   color: var(--muted);
+  white-space: nowrap;
 }
 .currency select {
   padding: 4px 6px;
@@ -194,6 +196,10 @@ input {
   background: var(--card);
   font-size: 14px;
 }
+.period-kind > span {
+  display: inline-flex;
+  align-items: center;
+}
 .period-kind select {
   position: absolute;
   inset: 0;
@@ -210,8 +216,8 @@ input {
 }
 .caret {
   color: var(--muted);
-  font-size: 11px;
-  margin-left: 2px;
+  margin-left: 4px;
+  flex-shrink: 0;
 }
 .today-link {
   font-size: 13px;
@@ -534,10 +540,26 @@ input {
   .cols {
     grid-template-columns: auto minmax(0, 1fr) auto 32px;
     grid-template-areas: "task task task task" "rate amount time action";
+    column-gap: 8px;
     row-gap: 4px;
   }
   .c-amount {
     text-align: left;
+  }
+  /* Task rows: the task's total amount goes beside its name, so the rate box, time and button fit below. */
+  .group-head.cols {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "task task task amount" "rate . time action";
+  }
+  .group-head .c-action {
+    justify-self: end;
+  }
+  .group-head .c-amount {
+    text-align: right;
+  }
+  /* The entries are listed right below, so give the name the room instead. */
+  .group-head .count {
+    display: none;
   }
   .list-header {
     display: none;
@@ -554,6 +576,58 @@ input {
   .stat {
     flex: 1;
     min-width: 0;
+  }
+
+  /* Top bar: one tidy row; the email moves into the Sign out tooltip. */
+  .topnav {
+    padding: 0 14px;
+    gap: 12px;
+  }
+  .user {
+    gap: 12px;
+  }
+  .user-email {
+    display: none;
+  }
+
+  main {
+    margin: 14px auto;
+    padding: 0 12px;
+  }
+  .timer {
+    gap: 10px;
+    padding: 8px 8px 8px 14px;
+  }
+  .btn {
+    min-width: 0;
+    padding: 11px 16px;
+  }
+
+  /* Bigger tap targets. */
+  .nav-btn {
+    width: 36px;
+    height: 36px;
+  }
+  .period-kind {
+    height: 36px;
+  }
+  .period-title {
+    font-size: 22px;
+  }
+  .custom-range {
+    flex-wrap: wrap;
+  }
+
+  /* iOS Safari zooms the page when focusing inputs under 16px. */
+  .timer-desc,
+  .rate-input input,
+  .rate-input.small input,
+  .time-input,
+  .date-input,
+  .group-name-input,
+  .custom-range input,
+  .field input {
+    font-size: 16px;
   }
 }
 
@@ -635,6 +709,7 @@ input {
   color: var(--muted);
 }
 .link {
+  white-space: nowrap;
   background: none;
   border: none;
   color: var(--accent-dark);

@@ -126,9 +126,10 @@ function Tracker({ email }: { email: string }) {
               ))}
             </select>
           </label>
-          <span>{email}</span>
+          <span className="user-email">{email}</span>
           <button
             className="link"
+            title={`Signed in as ${email}`}
             onClick={async () => {
               await authClient.signOut();
               qc.clear();
@@ -369,6 +370,22 @@ function StartBar(props: {
 
 // ---------- period header ----------
 
+/** A small chevron that renders the same size in every font (unlike "▾"). */
+function ChevronDown() {
+  return (
+    <svg className="caret" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M4 6l4 4 4-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 const PERIOD_KINDS: { kind: PeriodKind; label: string }[] = [
   { kind: "day", label: "Day" },
   { kind: "week", label: "Week" },
@@ -411,7 +428,7 @@ function PeriodHeader(props: { period: Period; onChange: (p: Period) => void; ch
           {/* The visible name is a label for a transparent native <select> laid over it. */}
           <span className="period-kind">
             <span aria-hidden="true">
-              {periodName(period)} <span className="caret">▾</span>
+              {periodName(period)} <ChevronDown />
             </span>
             <select
               aria-label="Period"
