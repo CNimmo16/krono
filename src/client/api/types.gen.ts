@@ -21,13 +21,13 @@ export type Entry = {
     stoppedAt: string | null;
 };
 
+export type Error = {
+    error: string;
+};
+
 export type StartEntry = {
     description?: string;
     rate?: number | null;
-};
-
-export type Error = {
-    error: string;
 };
 
 export type UpdateEntry = {
@@ -55,6 +55,10 @@ export type ListEntriesErrors = {
         error: Array<unknown>;
         data: unknown;
     };
+    /**
+     * Not signed in
+     */
+    401: Error;
 };
 
 export type ListEntriesError = ListEntriesErrors[keyof ListEntriesErrors];
@@ -84,6 +88,10 @@ export type StartEntryErrors = {
         error: Array<unknown>;
         data: unknown;
     };
+    /**
+     * Not signed in
+     */
+    401: Error;
 };
 
 export type StartEntryError = StartEntryErrors[keyof StartEntryErrors];
@@ -115,6 +123,10 @@ export type StopEntryErrors = {
         error: Array<unknown>;
         data: unknown;
     };
+    /**
+     * Not signed in
+     */
+    401: Error;
     /**
      * Entry not found
      */
@@ -151,6 +163,10 @@ export type DeleteEntryErrors = {
         data: unknown;
     };
     /**
+     * Not signed in
+     */
+    401: Error;
+    /**
      * Entry not found
      */
     404: Error;
@@ -185,6 +201,10 @@ export type UpdateEntryErrors = {
         error: Array<unknown>;
         data: unknown;
     };
+    /**
+     * Not signed in
+     */
+    401: Error;
     /**
      * Entry not found
      */

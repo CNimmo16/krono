@@ -9,6 +9,8 @@ import {
   updateEntryMutation,
 } from "./api/@tanstack/react-query.gen";
 import type { Entry } from "./api";
+import { authClient } from "./auth";
+import { AuthScreen } from "./AuthScreen";
 
 const CURRENCIES = ["USD", "GBP", "EUR", "AUD", "CAD", "NZD", "JPY"];
 
@@ -65,6 +67,13 @@ function useCurrency() {
 // ---------- app ----------
 
 export function App() {
+  const session = authClient.useSession();
+  if (session.isPending) return null;
+  if (!session.data) return <AuthScreen />;
+  return <Tracker key={session.data.user.id} email={session.data.user.email} />;
+}
+
+function Tracker({ email }: { email: string }) {
   const qc = useQueryClient();
   const entries = useQuery(listEntriesOptions());
   const invalidate = () => qc.invalidateQueries({ queryKey: listEntriesQueryKey() });
@@ -98,14 +107,26 @@ export function App() {
     <div className="page">
       <header className="topnav">
         <span className="logo">⏱ Clockd</span>
-        <label className="currency">
-          Currency
-          <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
-            {CURRENCIES.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-        </label>
+        <div className="user">
+          <label className="currency">
+            Currency
+            <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
+              {CURRENCIES.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          <span>{email}</span>
+          <button
+            className="link"
+            onClick={async () => {
+              await authClient.signOut();
+              qc.clear();
+            }}
+          >
+            Sign out
+          </button>
+        </div>
       </header>
 
       <main>
