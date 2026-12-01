@@ -60,7 +60,10 @@ const UpdateTask = z
 const UpdateEntry = z
   .object({
     startedAt: z.iso.datetime({ offset: true }).optional(),
-    stoppedAt: z.iso.datetime({ offset: true }).nullable().optional(),
+    stoppedAt: z.iso
+      .datetime({ offset: true })
+      .optional()
+      .describe("Setting this on a running entry stops it at that time"),
   })
   .meta({ ref: "UpdateEntry" });
 
@@ -285,27 +288,41 @@ export const api = new Hono<AppEnv>()
       operationId: "updateEntry",
       tags: ["entries"],
       summary: "Adjust an entry's start/stop time",
-      responses: { 200: json(Entry, "The updated entry"), 401: unauthorized, 404: notFound },
+      description: "The start must be before the stop, and neither may be in the future.",
+      responses: {
+        200: json(Entry, "The updated entry"),
+        400: json(ErrorBody, "Invalid times"),
+        401: unauthorized,
+        404: notFound,
+      },
     }),
     validator("param", IdParam),
     validator("json", UpdateEntry),
     async (c) => {
       const { id } = c.req.valid("param");
       const body = c.req.valid("json");
-      const columns = {
-        started_at: body.startedAt && iso(body.startedAt),
-        stopped_at: body.stoppedAt === undefined ? undefined : body.stoppedAt && iso(body.stoppedAt),
-      };
-      const sets = Object.entries(columns).filter(([, v]) => v !== undefined);
       const cols = "id, task_id, started_at, stopped_at";
-      const stmt = sets.length
-        ? c.env.DB.prepare(
-            `UPDATE entries SET ${sets.map(([k]) => `${k} = ?`).join(", ")} WHERE id = ? AND user_id = ? RETURNING ${cols}`,
-          ).bind(...sets.map(([, v]) => v), id, c.var.user.id)
-        : c.env.DB.prepare(`SELECT ${cols} FROM entries WHERE id = ? AND user_id = ?`).bind(id, c.var.user.id);
-      const row = await stmt.first<EntryRow>();
-      if (!row) return c.json({ error: "Entry not found" }, 404);
-      return c.json(toEntry(row), 200);
+      const current = await c.env.DB.prepare(`SELECT ${cols} FROM entries WHERE id = ? AND user_id = ?`)
+        .bind(id, c.var.user.id)
+        .first<EntryRow>();
+      if (!current) return c.json({ error: "Entry not found" }, 404);
+
+      const startedAt = body.startedAt ? iso(body.startedAt) : current.started_at;
+      const stoppedAt = body.stoppedAt ? iso(body.stoppedAt) : current.stopped_at;
+      const now = Date.now();
+      if (Date.parse(startedAt) > now || (stoppedAt && Date.parse(stoppedAt) > now)) {
+        return c.json({ error: "Times can't be in the future" }, 400);
+      }
+      if (stoppedAt && Date.parse(stoppedAt) <= Date.parse(startedAt)) {
+        return c.json({ error: "The end time must be after the start time" }, 400);
+      }
+
+      const row = await c.env.DB.prepare(
+        `UPDATE entries SET started_at = ?, stopped_at = ? WHERE id = ? AND user_id = ? RETURNING ${cols}`,
+      )
+        .bind(startedAt, stoppedAt, id, c.var.user.id)
+        .first<EntryRow>();
+      return c.json(toEntry(row!), 200);
     },
   )
   .delete(

@@ -75,7 +75,10 @@ export type StartEntry = {
 
 export type UpdateEntry = {
     startedAt?: string;
-    stoppedAt?: string | null;
+    /**
+     * Setting this on a running entry stops it at that time
+     */
+    stoppedAt?: string;
 };
 
 export type GetTimesheetData = {
@@ -306,13 +309,9 @@ export type UpdateEntryData = {
 
 export type UpdateEntryErrors = {
     /**
-     * Validation Error
+     * Invalid times
      */
-    400: {
-        success: false;
-        error: Array<unknown>;
-        data: unknown;
-    };
+    400: Error;
     /**
      * Not signed in
      */

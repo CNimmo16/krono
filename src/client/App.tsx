@@ -6,6 +6,7 @@ import {
   listTasksOptions,
   startEntryMutation,
   stopEntryMutation,
+  updateEntryMutation,
   updateTaskMutation,
 } from "./api/@tanstack/react-query.gen";
 import type { Entry, RunningEntry, Task, TaskGroup } from "./api";
@@ -101,6 +102,7 @@ function Tracker({ email }: { email: string }) {
   const stop = useMutation({ ...stopEntryMutation(), onSuccess: invalidate });
   const updateTask = useMutation({ ...updateTaskMutation(), onSuccess: invalidate });
   const remove = useMutation({ ...deleteEntryMutation(), onSuccess: invalidate });
+  const updateEntry = useMutation({ ...updateEntryMutation(), onSuccess: invalidate });
 
   const running = timesheet.data?.running ?? null;
   const groups = timesheet.data?.groups ?? [];
@@ -122,7 +124,8 @@ function Tracker({ email }: { email: string }) {
   const runningShown = groups.some(hasRunning);
   const busy = start.isPending || stop.isPending;
 
-  const error = timesheet.error ?? start.error ?? stop.error ?? updateTask.error ?? remove.error;
+  const error =
+    timesheet.error ?? start.error ?? stop.error ?? updateTask.error ?? updateEntry.error ?? remove.error;
 
   return (
     <div className="page">
@@ -207,6 +210,7 @@ function Tracker({ email }: { email: string }) {
             onPlay={() => start.mutate({ body: { taskId: g.task.id } })}
             onStop={(id) => stop.mutate({ path: { id } })}
             onDelete={(id) => remove.mutate({ path: { id } })}
+            onUpdateEntry={(id, body) => updateEntry.mutate({ path: { id }, body })}
           />
         ))}
       </main>
@@ -454,6 +458,123 @@ function GroupName({ name, onRename }: { name: string; onRename: (name: string) 
   );
 }
 
+// ---------- editable entry times ----------
+
+/** Parses "9:05", "09:05" or "0905" into hours and minutes. */
+function parseHHMM(text: string): { h: number; m: number } | null {
+  const match = /^(\d{1,2}):?(\d{2})$/.exec(text.trim());
+  if (!match) return null;
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  return h < 24 && m < 60 ? { h, m } : null;
+}
+
+type TimeEdit = { at: Date } | { error: string };
+
+/** New start: same calendar day as the current start. */
+function editStart(e: Entry, text: string, now: number): TimeEdit {
+  const t = parseHHMM(text);
+  if (!t) return { error: "Use HH:MM, e.g. 09:30" };
+  const s = new Date(e.startedAt);
+  const at = new Date(s.getFullYear(), s.getMonth(), s.getDate(), t.h, t.m);
+  const end = e.stoppedAt ? Date.parse(e.stoppedAt) : now;
+  if (at.getTime() > now) return { error: "Start can't be in the future" };
+  if (at.getTime() >= end) return { error: "Start must be before the end" };
+  return { at };
+}
+
+const MAX_OVERNIGHT_MS = 12 * 3_600_000;
+
+/**
+ * New end: on the start's day. A time before the start is read as the next morning only when that makes a
+ * plausible overnight entry (e.g. 23:00 → 01:00); otherwise it's almost certainly a typo.
+ */
+function editEnd(e: Entry, text: string, now: number): TimeEdit {
+  const t = parseHHMM(text);
+  if (!t) return { error: "Use HH:MM, e.g. 17:45" };
+  const s = new Date(e.startedAt);
+  let at = new Date(s.getFullYear(), s.getMonth(), s.getDate(), t.h, t.m);
+  if (at.getTime() <= s.getTime()) {
+    at = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 1, t.h, t.m);
+    if (at.getTime() - s.getTime() >= MAX_OVERNIGHT_MS) return { error: "End must be after the start" };
+  }
+  if (at.getTime() > now) return { error: "End can't be in the future" };
+  return { at };
+}
+
+/** A time that turns into a text box when clicked. `onCommit` returns an error message to keep editing. */
+function TimeField(props: { label: string; value: Date; onCommit: (text: string) => string | null }) {
+  const shown = timeFmt.format(props.value);
+  const hhmm = `${String(props.value.getHours()).padStart(2, "0")}:${String(props.value.getMinutes()).padStart(2, "0")}`;
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(hhmm);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!editing) {
+    return (
+      <button
+        className="time-field"
+        title={`Click to edit ${props.label}`}
+        aria-label={`${props.label} ${shown}, click to edit`}
+        onClick={() => {
+          setText(hhmm);
+          setError(null);
+          setEditing(true);
+        }}
+      >
+        {shown}
+      </button>
+    );
+  }
+
+  const cancel = () => {
+    setEditing(false);
+    setError(null);
+  };
+  const commit = () => {
+    if (text.trim() === hhmm) return cancel();
+    const err = props.onCommit(text);
+    if (err) setError(err);
+    else cancel();
+  };
+
+  return (
+    <span className="time-edit">
+      <input
+        className={`time-input ${error ? "invalid" : ""}`}
+        aria-label={props.label}
+        aria-invalid={!!error}
+        value={text}
+        autoFocus
+        inputMode="numeric"
+        maxLength={5}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => {
+          setText(e.target.value);
+          setError(null);
+        }}
+        onBlur={() => {
+          // Clicking away saves a valid change; an invalid one is discarded rather than trapping focus.
+          if (text.trim() !== hhmm) props.onCommit(text);
+          cancel();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            commit();
+          }
+          if (e.key === "Escape") cancel();
+        }}
+      />
+      {error && (
+        <span role="alert" className="time-error">
+          {error}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function Group(props: {
   group: TaskGroup;
   runningEntryId: number | null;
@@ -467,6 +588,7 @@ function Group(props: {
   onPlay: () => void;
   onStop: (entryId: number) => void;
   onDelete: (entryId: number) => void;
+  onUpdateEntry: (entryId: number, body: { startedAt?: string; stoppedAt?: string }) => void;
 }) {
   const { task, entries } = props.group;
   const isRunning = props.runningEntryId != null;
@@ -518,8 +640,31 @@ function Group(props: {
               <li key={e.id} className={e.stoppedAt ? "" : "running-entry"}>
                 <span className="entry-date">{dateFmt.format(new Date(e.startedAt))}</span>
                 <span className="entry-range">
-                  {timeFmt.format(new Date(e.startedAt))} –{" "}
-                  {e.stoppedAt ? timeFmt.format(new Date(e.stoppedAt)) : <span className="live">now</span>}
+                  <TimeField
+                    label="start time"
+                    value={new Date(e.startedAt)}
+                    onCommit={(hhmm) => {
+                      const r = editStart(e, hhmm, props.now);
+                      if ("error" in r) return r.error;
+                      props.onUpdateEntry(e.id, { startedAt: r.at.toISOString() });
+                      return null;
+                    }}
+                  />
+                  <span className="range-dash">–</span>
+                  {e.stoppedAt ? (
+                    <TimeField
+                      label="end time"
+                      value={new Date(e.stoppedAt)}
+                      onCommit={(hhmm) => {
+                        const r = editEnd(e, hhmm, props.now);
+                        if ("error" in r) return r.error;
+                        props.onUpdateEntry(e.id, { stoppedAt: r.at.toISOString() });
+                        return null;
+                      }}
+                    />
+                  ) : (
+                    <span className="live">now</span>
+                  )}
                 </span>
                 <span className="entry-amount muted">
                   {task.rate != null ? props.money(amount(ms, task.rate)) : ""}

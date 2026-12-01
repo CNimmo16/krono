@@ -66,6 +66,8 @@ export const deleteEntry = <ThrowOnError extends boolean = false>(options: Optio
 
 /**
  * Adjust an entry's start/stop time
+ *
+ * The start must be before the stop, and neither may be in the future.
  */
 export const updateEntry = <ThrowOnError extends boolean = false>(options: Options<UpdateEntryData, ThrowOnError>): RequestResult<UpdateEntryResponses, UpdateEntryErrors, ThrowOnError> => (options.client ?? client).patch<UpdateEntryResponses, UpdateEntryErrors, ThrowOnError>({
     url: '/api/entries/{id}',

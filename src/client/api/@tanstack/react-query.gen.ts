@@ -147,6 +147,8 @@ export const deleteEntryMutation = (options?: Partial<Options<DeleteEntryData>>)
 
 /**
  * Adjust an entry's start/stop time
+ *
+ * The start must be before the stop, and neither may be in the future.
  */
 export const updateEntryMutation = (options?: Partial<Options<UpdateEntryData>>): UseMutationOptions<UpdateEntryResponse, UpdateEntryError, Options<UpdateEntryData>> => {
     const mutationOptions: UseMutationOptions<UpdateEntryResponse, UpdateEntryError, Options<UpdateEntryData>> = {

@@ -371,3 +371,40 @@ input { font: inherit; color: inherit; }
 }
 .suggestions li .muted { font-size: 13px; }
 .suggestions li.active { background: #eaf6fd; }
+
+/* ---- editable entry times ---- */
+.entry-range { display: flex; align-items: center; gap: 4px; }
+.range-dash { color: var(--muted); }
+.time-field {
+  font: inherit;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 2px 5px;
+  cursor: text;
+}
+.time-field:hover { border-color: var(--border); background: #fff; }
+.time-edit { position: relative; display: inline-flex; }
+.time-input {
+  width: 62px;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--blue);
+  border-radius: 3px;
+  padding: 2px 5px;
+  outline: none;
+}
+.time-input.invalid { border-color: var(--red); }
+.time-error {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 10;
+  white-space: nowrap;
+  font-size: 12px;
+  color: #fff;
+  background: var(--red-dark);
+  padding: 3px 7px;
+  border-radius: 3px;
+}
