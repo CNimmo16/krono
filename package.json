@@ -1,0 +1,40 @@
+{
+  "name": "clockd",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:worker": "wrangler dev",
+    "gen:openapi": "tsx scripts/gen-openapi.ts",
+    "gen:client": "openapi-ts",
+    "gen": "npm run gen:openapi && npm run gen:client",
+    "build": "npm run gen && vite build",
+    "typecheck": "tsc",
+    "db:migrate:local": "wrangler d1 migrations apply clockd --local",
+    "db:migrate:remote": "wrangler d1 migrations apply clockd --remote",
+    "deploy": "npm run build && npm run db:migrate:remote && wrangler deploy"
+  },
+  "dependencies": {
+    "@hono/standard-validator": "^0.4.1",
+    "@standard-community/standard-json": "^0.4.1",
+    "@standard-community/standard-openapi": "^0.2.12",
+    "@tanstack/react-query": "^5.108.4",
+    "hono": "^4.13.23",
+    "hono-openapi": "^1.6.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "@hey-api/openapi-ts": "^0.99.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "tsx": "^4.23.15",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.0",
+    "wrangler": "^4.170.0"
+  }
+}

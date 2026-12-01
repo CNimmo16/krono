@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "clockd",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  // hono-openapi's schema adapters lazily import optional Zod v3 helpers; stub them out.
+  "alias": {
+    "zod-to-json-schema": "./src/worker/shims/not-installed.ts",
+    "zod-openapi": "./src/worker/shims/not-installed.ts"
+  },
+  "assets": {
+    "directory": "dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Every request hits the Hono app first; it serves /api/* and hands the rest to ASSETS.
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "clockd",
+      // Replace with the id printed by `npx wrangler d1 create clockd` before deploying.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

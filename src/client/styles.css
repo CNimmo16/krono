@@ -1,0 +1,161 @@
+:root {
+  --bg: #f2f6f8;
+  --card: #fff;
+  --border: #dde4e8;
+  --text: #333;
+  --muted: #8a9499;
+  --blue: #03a9f4;
+  --blue-dark: #0288c7;
+  --red: #f44336;
+  --red-dark: #d32f2f;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+
+.topnav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 24px;
+  height: 56px;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+.logo { font-weight: 700; font-size: 18px; color: var(--blue-dark); }
+.currency { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+.currency select { padding: 4px 6px; border: 1px solid var(--border); border-radius: 3px; background: #fff; }
+
+main { max-width: 1040px; margin: 24px auto; padding: 0 16px; }
+
+input { font: inherit; color: inherit; }
+
+/* ---- timer bar ---- */
+.timer {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 12px 12px 20px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  margin-bottom: 28px;
+}
+.timer-desc {
+  flex: 1;
+  border: none;
+  outline: none;
+  font-size: 16px;
+  padding: 8px 0;
+  min-width: 0;
+}
+.timer-clock {
+  font-variant-numeric: tabular-nums;
+  font-size: 18px;
+  font-weight: 600;
+  min-width: 90px;
+  text-align: right;
+}
+.is-running .timer-clock { color: var(--text); }
+
+.rate-input {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.rate-input input {
+  width: 64px;
+  border: none;
+  outline: none;
+  padding: 7px 0;
+  text-align: right;
+}
+.rate-input:focus-within { border-color: var(--blue); }
+.rate-input.small input { width: 52px; padding: 5px 0; font-size: 14px; }
+
+.btn {
+  border: none;
+  color: #fff;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 14px;
+  padding: 11px 24px;
+  border-radius: 2px;
+  cursor: pointer;
+  min-width: 96px;
+}
+.btn.start { background: var(--blue); }
+.btn.start:hover { background: var(--blue-dark); }
+.btn.stop { background: var(--red); }
+.btn.stop:hover { background: var(--red-dark); }
+.btn:disabled { opacity: 0.6; cursor: wait; }
+
+/* ---- day groups ---- */
+.day {
+  background: var(--card);
+  border: 1px solid var(--border);
+  margin-bottom: 20px;
+}
+.day > header {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 20px;
+  background: #e4eaee;
+  color: #666;
+  font-size: 14px;
+}
+.day-total { display: flex; gap: 16px; }
+
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 12px 10px 20px;
+  border-top: 1px solid var(--border);
+}
+.entry-desc {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 6px 8px;
+  margin-left: -9px;
+}
+.entry-desc:hover { border-color: var(--border); }
+.entry-desc:focus { border-color: var(--blue); outline: none; }
+.entry-amount { min-width: 80px; text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; }
+.entry-range { font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.entry-duration { font-weight: 600; font-variant-numeric: tabular-nums; min-width: 72px; text-align: right; }
+
+.icon {
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 14px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+.icon:hover { background: var(--bg); color: var(--blue-dark); }
+.icon.danger:hover { color: var(--red); }
+
+.muted { color: var(--muted); }
+.empty { text-align: center; color: var(--muted); padding: 48px 0; }
+.error { color: var(--red-dark); background: #fdecea; padding: 10px 14px; border-radius: 3px; }
+
+@media (max-width: 720px) {
+  .timer, .entry { flex-wrap: wrap; }
+  .timer-desc, .entry-desc { flex-basis: 100%; }
+  .entry-range { display: none; }
+}
