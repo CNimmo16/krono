@@ -18,7 +18,7 @@ jobs:
     name: Build and deploy to Cloudflare Workers
     runs-on: ubuntu-latest
     env:
-      # Account id lives in wrangler.jsonc; the token needs Workers Scripts:Edit and D1:Edit on the Krono account.
+      # Account id lives in wrangler.jsonc. Token: "Edit Cloudflare Workers" template + Account/D1/Edit, Krono account.
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
     steps:
       - name: Check required secrets

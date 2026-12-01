@@ -37,7 +37,7 @@ The workflow needs two repository secrets (Settings → Secrets and variables �
 
 | Secret | What |
 | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | API token for the Krono account with **Workers Scripts: Edit** and **D1: Edit** |
+| `CLOUDFLARE_API_TOKEN` | Krono-account API token: the **Edit Cloudflare Workers** template plus **Account → D1 → Edit** |
 | `BETTER_AUTH_SECRET` | Long random string (`openssl rand -base64 32`); signs sessions, so changing it signs everyone out |
 
 The account id and D1 database id are in `wrangler.jsonc`. To deploy by hand instead, export
