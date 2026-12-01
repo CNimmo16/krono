@@ -417,6 +417,7 @@ function GroupName({ name, onRename }: { name: string; onRename: (name: string) 
       <button
         className="group-name"
         title="Click to rename"
+        aria-label={`${name || "(no description)"}, click to rename`}
         onClick={(e) => {
           e.stopPropagation();
           setValue(name);
