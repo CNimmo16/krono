@@ -30,7 +30,7 @@ export function AuthScreen() {
     run(async () => {
       const res = await authClient.passkey.addPasskey({
         context: email,
-        name: "Clockd",
+        name: "Krono",
         createSession: true,
       });
       // The session cookie is set by the response; refresh the session atom.
@@ -42,7 +42,7 @@ export function AuthScreen() {
   return (
     <div className="auth">
       <div className="auth-card">
-        <h1>⏱ Clockd</h1>
+        <h1>⏱ Krono</h1>
         <p className="muted">Simple time tracking. No passwords — just a passkey.</p>
 
         <div className="tabs" role="tablist">

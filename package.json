@@ -1,5 +1,5 @@
 {
-  "name": "clockd",
+  "name": "krono",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -11,8 +11,8 @@
     "gen": "npm run gen:openapi && npm run gen:client",
     "build": "npm run gen && vite build",
     "typecheck": "tsc",
-    "db:migrate:local": "wrangler d1 migrations apply clockd --local",
-    "db:migrate:remote": "wrangler d1 migrations apply clockd --remote",
+    "db:migrate:local": "wrangler d1 migrations apply krono --local",
+    "db:migrate:remote": "wrangler d1 migrations apply krono --remote",
     "deploy": "npm run build && npm run db:migrate:remote && wrangler deploy"
   },
   "dependencies": {

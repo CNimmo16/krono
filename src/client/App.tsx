@@ -130,7 +130,7 @@ function Tracker({ email }: { email: string }) {
   return (
     <div className="page">
       <header className="topnav">
-        <span className="logo">⏱ Clockd</span>
+        <span className="logo">⏱ Krono</span>
         <div className="user">
           <label className="currency">
             Currency

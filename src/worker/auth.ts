@@ -6,7 +6,7 @@ import { z } from "zod";
 export type AuthEnv = {
   DB: D1Database;
   BETTER_AUTH_SECRET: string;
-  /** Public origin, e.g. https://clockd.example.workers.dev. Defaults to the request's origin. */
+  /** Public origin, e.g. https://krono.example.workers.dev. Defaults to the request's origin. */
   BETTER_AUTH_URL?: string;
 };
 
@@ -20,13 +20,13 @@ const Email = z.email().max(254);
 export function authOptions(baseURL: string): BetterAuthOptions {
   const { hostname, origin } = new URL(baseURL);
   return {
-    appName: "Clockd",
+    appName: "Krono",
     baseURL,
     basePath: "/api/auth",
     trustedOrigins: [origin],
     plugins: [
       passkey({
-        rpName: "Clockd",
+        rpName: "Krono",
         rpID: hostname,
         origin,
         authenticatorSelection: { residentKey: "required", userVerification: "preferred" },

@@ -1,6 +1,9 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "clockd",
+  "name": "krono",
+  // Krono Cloudflare account (not secret; the API token used by CI is).
+  "account_id": "518fc94baf7b2255e7c2ef7e96a0482a",
+  "workers_dev": true,
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-01",
   // hono-openapi's schema adapters lazily import optional Zod v3 helpers; stub them out.
@@ -18,9 +21,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "clockd",
-      // Replace with the id printed by `npx wrangler d1 create clockd` before deploying.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_name": "krono",
+      "database_id": "cfb33e91-2aac-4185-b4e1-f25fb3e02b60",
       "migrations_dir": "migrations"
     }
   ]

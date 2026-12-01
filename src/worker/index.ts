@@ -3,7 +3,7 @@ import { openAPIRouteHandler } from "hono-openapi";
 import { api, type AppEnv } from "./api";
 
 export const openApiDocumentation = {
-  info: { title: "Clockd API", version: "1.0.0", description: "Simple time tracking" },
+  info: { title: "Krono API", version: "1.0.0", description: "Simple time tracking" },
 };
 
 const app = new Hono<AppEnv>();

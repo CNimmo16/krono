@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Clockd API",
+    "title": "Krono API",
     "description": "Simple time tracking",
     "version": "1.0.0"
   },

@@ -1,4 +1,4 @@
-# Clockd
+# Krono
 
 A tiny time tracker: type a task, hit **Start**, then stop it from its group. Time is shown for today, this week
 (the default), this month or a custom range, grouped by task, and each task can carry an hourly rate.
@@ -29,11 +29,20 @@ After changing Better Auth plugins/options, run `npx tsx scripts/gen-auth-schema
 
 ## Deploy
 
-```bash
-npx wrangler d1 create clockd   # once; paste the database_id into wrangler.jsonc
-npx wrangler secret put BETTER_AUTH_SECRET   # once; a long random string
-npm run deploy                  # build, apply D1 migrations remotely, wrangler deploy
-```
+Every push to `main` deploys to the **Krono** Cloudflare account via GitHub Actions
+([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)): typecheck → build → check the generated
+API client is committed → apply D1 migrations (`krono` database) → `wrangler deploy`.
+
+The workflow needs two repository secrets (Settings → Secrets and variables → Actions):
+
+| Secret | What |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | API token for the Krono account with **Workers Scripts: Edit** and **D1: Edit** |
+| `BETTER_AUTH_SECRET` | Long random string (`openssl rand -base64 32`); signs sessions, so changing it signs everyone out |
+
+The account id and D1 database id are in `wrangler.jsonc`. To deploy by hand instead, export
+`CLOUDFLARE_API_TOKEN` and run `npm run deploy`; deployed secrets persist, so `BETTER_AUTH_SECRET` only needs
+setting once (`npx wrangler secret put BETTER_AUTH_SECRET`) if CI has never deployed.
 
 ## API
 
@@ -50,5 +59,5 @@ Time is grouped by task name; the hourly rate belongs to the task, so it applies
 | PATCH | `/api/entries/{id}` | Adjust start/stop times |
 | DELETE | `/api/entries/{id}` | Delete an entry |
 
-Set `BETTER_AUTH_URL` (e.g. `https://clockd.example.com`) if the app is served from a custom domain or behind a proxy;
+Set `BETTER_AUTH_URL` (e.g. `https://krono.example.com`) if the app is served from a custom domain or behind a proxy;
 otherwise the request origin is used as the passkey relying party.
