@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { DeleteEntryData, DeleteEntryErrors, DeleteEntryResponses, ListEntriesData, ListEntriesErrors, ListEntriesResponses, StartEntryData, StartEntryErrors, StartEntryResponses, StopEntryData, StopEntryErrors, StopEntryResponses, UpdateEntryData, UpdateEntryErrors, UpdateEntryResponses } from './types.gen';
+import type { DeleteEntryData, DeleteEntryErrors, DeleteEntryResponses, GetTimesheetData, GetTimesheetErrors, GetTimesheetResponses, ListTasksData, ListTasksErrors, ListTasksResponses, StartEntryData, StartEntryErrors, StartEntryResponses, StopEntryData, StopEntryErrors, StopEntryResponses, UpdateEntryData, UpdateEntryErrors, UpdateEntryResponses, UpdateTaskData, UpdateTaskErrors, UpdateTaskResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -19,12 +19,29 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 };
 
 /**
- * List time entries, newest first
+ * Entries in a period, grouped by task, plus the running timer
  */
-export const listEntries = <ThrowOnError extends boolean = false>(options?: Options<ListEntriesData, ThrowOnError>): RequestResult<ListEntriesResponses, ListEntriesErrors, ThrowOnError> => (options?.client ?? client).get<ListEntriesResponses, ListEntriesErrors, ThrowOnError>({ url: '/api/entries', ...options });
+export const getTimesheet = <ThrowOnError extends boolean = false>(options: Options<GetTimesheetData, ThrowOnError>): RequestResult<GetTimesheetResponses, GetTimesheetErrors, ThrowOnError> => (options.client ?? client).get<GetTimesheetResponses, GetTimesheetErrors, ThrowOnError>({ url: '/api/timesheet', ...options });
 
 /**
- * Start a timer (stops any running timer first)
+ * All tasks, most recently created first
+ */
+export const listTasks = <ThrowOnError extends boolean = false>(options?: Options<ListTasksData, ThrowOnError>): RequestResult<ListTasksResponses, ListTasksErrors, ThrowOnError> => (options?.client ?? client).get<ListTasksResponses, ListTasksErrors, ThrowOnError>({ url: '/api/tasks', ...options });
+
+/**
+ * Set a task's hourly rate (applies to all its entries)
+ */
+export const updateTask = <ThrowOnError extends boolean = false>(options: Options<UpdateTaskData, ThrowOnError>): RequestResult<UpdateTaskResponses, UpdateTaskErrors, ThrowOnError> => (options.client ?? client).patch<UpdateTaskResponses, UpdateTaskErrors, ThrowOnError>({
+    url: '/api/tasks/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Start a timer for a task (stops any running timer first)
  */
 export const startEntry = <ThrowOnError extends boolean = false>(options?: Options<StartEntryData, ThrowOnError>): RequestResult<StartEntryResponses, StartEntryErrors, ThrowOnError> => (options?.client ?? client).post<StartEntryResponses, StartEntryErrors, ThrowOnError>({
     url: '/api/entries/start',
@@ -46,7 +63,7 @@ export const stopEntry = <ThrowOnError extends boolean = false>(options: Options
 export const deleteEntry = <ThrowOnError extends boolean = false>(options: Options<DeleteEntryData, ThrowOnError>): RequestResult<DeleteEntryResponses, DeleteEntryErrors, ThrowOnError> => (options.client ?? client).delete<DeleteEntryResponses, DeleteEntryErrors, ThrowOnError>({ url: '/api/entries/{id}', ...options });
 
 /**
- * Edit an entry
+ * Adjust an entry's start/stop time
  */
 export const updateEntry = <ThrowOnError extends boolean = false>(options: Options<UpdateEntryData, ThrowOnError>): RequestResult<UpdateEntryResponses, UpdateEntryErrors, ThrowOnError> => (options.client ?? client).patch<UpdateEntryResponses, UpdateEntryErrors, ThrowOnError>({
     url: '/api/entries/{id}',

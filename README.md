@@ -1,6 +1,7 @@
 # Clockd
 
-A tiny time tracker: type a task, hit **Start**, hit **Stop**. Each entry can carry an hourly rate.
+A tiny time tracker: type a task, hit **Start**, then stop it from its group. Time is shown for today, this week
+(the default), this month or a custom range, grouped by task, and each task can carry an hourly rate.
 Accounts use passkeys only (no passwords), via [Better Auth](https://better-auth.com).
 
 One Cloudflare Worker serves everything:
@@ -36,15 +37,18 @@ npm run deploy                  # build, apply D1 migrations remotely, wrangler 
 
 ## API
 
-All `/api/entries` routes need a session cookie (401 otherwise).
+Everything except `/api/auth/*` and `/api/openapi.json` needs a session cookie (401 otherwise).
+Time is grouped by task name; the hourly rate belongs to the task, so it applies to all of its entries.
 
 | Method | Path | |
 | --- | --- | --- |
-| GET | `/api/entries` | List entries, newest first |
-| POST | `/api/entries/start` | Start a timer (`{ description, rate? }`); stops any running one |
+| GET | `/api/timesheet?from=&to=` | Entries in `[from, to)` grouped by task, plus the running timer |
+| GET | `/api/tasks` | All tasks (used for name suggestions) |
+| PATCH | `/api/tasks/{id}` | Set a task's hourly rate |
+| POST | `/api/entries/start` | Start a timer by `taskId` or `name` (find-or-create); stops any running one |
 | POST | `/api/entries/{id}/stop` | Stop a timer |
-| PATCH | `/api/entries/{id}` | Edit description, rate, start/stop times |
-| DELETE | `/api/entries/{id}` | Delete |
+| PATCH | `/api/entries/{id}` | Adjust start/stop times |
+| DELETE | `/api/entries/{id}` | Delete an entry |
 
 Set `BETTER_AUTH_URL` (e.g. `https://clockd.example.com`) if the app is served from a custom domain or behind a proxy;
 otherwise the request origin is used as the passkey relying party.

@@ -2,17 +2,32 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   deleteEntryMutation,
-  listEntriesOptions,
-  listEntriesQueryKey,
+  getTimesheetOptions,
+  listTasksOptions,
   startEntryMutation,
   stopEntryMutation,
-  updateEntryMutation,
+  updateTaskMutation,
 } from "./api/@tanstack/react-query.gen";
-import type { Entry } from "./api";
+import type { Entry, RunningEntry, TaskGroup } from "./api";
 import { authClient } from "./auth";
 import { AuthScreen } from "./AuthScreen";
+import {
+  addDays,
+  fromInputDate,
+  periodLabel,
+  presetPeriod,
+  toInputDate,
+  type Period,
+  type PeriodKind,
+} from "./period";
 
 const CURRENCIES = ["USD", "GBP", "EUR", "AUD", "CAD", "NZD", "JPY"];
+const PERIODS: { kind: PeriodKind; label: string }[] = [
+  { kind: "today", label: "Today" },
+  { kind: "week", label: "This week" },
+  { kind: "month", label: "This month" },
+  { kind: "custom", label: "Custom" },
+];
 
 // ---------- formatting helpers ----------
 
@@ -25,19 +40,11 @@ function formatDuration(ms: number) {
   return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
 }
 
-const amountOf = (e: Entry, now: number) =>
-  e.rate == null ? 0 : (durationMs(e, now) / 3_600_000) * e.rate;
+const amount = (ms: number, rate: number | null) => (rate == null ? 0 : (ms / 3_600_000) * rate);
+const groupMs = (g: TaskGroup, now: number) => g.entries.reduce((s, e) => s + durationMs(e, now), 0);
 
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
-
-function dayLabel(date: Date) {
-  const today = new Date();
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return "Today";
-  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return date.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
-}
+const dateFmt = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
 
 function parseRate(value: string): number | null {
   const n = Number.parseFloat(value);
@@ -48,10 +55,11 @@ function useNow(active: boolean) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!active) return;
+    setNow(Date.now());
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, [active]);
-  return active ? now : Date.now();
+  return now;
 }
 
 function useCurrency() {
@@ -75,33 +83,46 @@ export function App() {
 
 function Tracker({ email }: { email: string }) {
   const qc = useQueryClient();
-  const entries = useQuery(listEntriesOptions());
-  const invalidate = () => qc.invalidateQueries({ queryKey: listEntriesQueryKey() });
+  const [period, setPeriod] = useState<Period>(() => presetPeriod("week"));
+  const timesheet = useQuery({
+    ...getTimesheetOptions({
+      query: { from: period.from.toISOString(), to: period.to.toISOString() },
+    }),
+    placeholderData: (prev) => prev,
+  });
+  const tasks = useQuery(listTasksOptions());
 
+  const invalidate = () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: [{ _id: "getTimesheet" }] }),
+      qc.invalidateQueries({ queryKey: [{ _id: "listTasks" }] }),
+    ]);
   const start = useMutation({ ...startEntryMutation(), onSuccess: invalidate });
   const stop = useMutation({ ...stopEntryMutation(), onSuccess: invalidate });
-  const update = useMutation({ ...updateEntryMutation(), onSuccess: invalidate });
+  const updateTask = useMutation({ ...updateTaskMutation(), onSuccess: invalidate });
   const remove = useMutation({ ...deleteEntryMutation(), onSuccess: invalidate });
 
-  const list = entries.data ?? [];
-  const running = list.find((e) => !e.stoppedAt);
+  const running = timesheet.data?.running ?? null;
+  const groups = timesheet.data?.groups ?? [];
   const now = useNow(!!running);
   const { currency, setCurrency, money } = useCurrency();
 
-  const days = useMemo(() => {
-    const groups = new Map<string, Entry[]>();
-    for (const e of list) {
-      if (!e.stoppedAt) continue;
-      const key = new Date(e.startedAt).toDateString();
-      groups.set(key, [...(groups.get(key) ?? []), e]);
-    }
-    return [...groups.entries()];
-  }, [list]);
+  const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
+  const toggle = (id: number) =>
+    setCollapsed((s) => {
+      const next = new Set(s);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
 
-  const startTask = (description: string, rate: number | null) =>
-    start.mutate({ body: { description, rate } });
+  const totalMs = groups.reduce((s, g) => s + groupMs(g, now), 0);
+  const totalAmount = groups.reduce((s, g) => s + amount(groupMs(g, now), g.task.rate), 0);
+  // A group is "running" only if the running entry itself falls inside the selected period.
+  const hasRunning = (g: TaskGroup) => !!running && g.entries.some((e) => e.id === running.entry.id);
+  const runningShown = groups.some(hasRunning);
+  const busy = start.isPending || stop.isPending;
 
-  const error = entries.error ?? start.error ?? stop.error ?? update.error ?? remove.error;
+  const error = timesheet.error ?? start.error ?? stop.error ?? updateTask.error ?? remove.error;
 
   return (
     <div className="page">
@@ -130,167 +151,281 @@ function Tracker({ email }: { email: string }) {
       </header>
 
       <main>
-        <TimerBar
-          key={running?.id ?? "idle"}
+        <StartBar
           running={running}
-          now={now}
-          busy={start.isPending || stop.isPending}
-          onStart={startTask}
-          onStop={(id) => stop.mutate({ path: { id } })}
-          onUpdate={(id, body) => update.mutate({ path: { id }, body })}
+          busy={busy}
+          taskNames={tasks.data?.map((t) => t.name).filter(Boolean) ?? []}
+          onStart={(name) => start.mutateAsync({ body: { name } })}
         />
 
-        {error && <p className="error">Something went wrong: {String((error as any)?.error ?? error)}</p>}
-        {entries.isPending && <p className="muted">Loading…</p>}
-        {!entries.isPending && days.length === 0 && !running && (
-          <p className="empty">No time tracked yet. Type a task above and hit Start.</p>
+        <PeriodBar period={period} onChange={setPeriod} />
+
+        {error && (
+          <p className="error">Something went wrong: {String((error as any)?.error ?? error)}</p>
         )}
 
-        {days.map(([key, items]) => {
-          const total = items.reduce((s, e) => s + durationMs(e, now), 0);
-          const billed = items.reduce((s, e) => s + amountOf(e, now), 0);
-          return (
-            <section key={key} className="day">
-              <header>
-                <span>{dayLabel(new Date(key))}</span>
-                <span className="day-total">
-                  {billed > 0 && <span className="muted">{money(billed)}</span>}
-                  <span>
-                    Total: <strong>{formatDuration(total)}</strong>
-                  </span>
-                </span>
-              </header>
-              {items.map((e) => (
-                <EntryRow
-                  key={e.id}
-                  entry={e}
-                  now={now}
-                  money={money}
-                  onUpdate={(body) => update.mutate({ path: { id: e.id }, body })}
-                  onResume={() => startTask(e.description, e.rate)}
-                  onDelete={() => remove.mutate({ path: { id: e.id } })}
-                />
-              ))}
-            </section>
-          );
-        })}
+        {running && !runningShown && (
+          <RunningElsewhere
+            running={running}
+            now={now}
+            busy={busy}
+            onStop={() => stop.mutate({ path: { id: running.entry.id } })}
+          />
+        )}
+
+        <section className="summary">
+          <span>
+            <strong>{PERIODS.find((p) => p.kind === period.kind)!.label}</strong>
+            <span className="muted"> · {periodLabel(period)}</span>
+          </span>
+          <span className="summary-totals">
+            {totalAmount > 0 && <span className="muted">{money(totalAmount)}</span>}
+            <span>
+              Total: <strong>{formatDuration(totalMs)}</strong>
+            </span>
+          </span>
+        </section>
+
+        {timesheet.isPending && <p className="muted">Loading…</p>}
+        {!timesheet.isPending && groups.length === 0 && (
+          <p className="empty">No time tracked in this period.</p>
+        )}
+
+        {groups.map((g) => (
+          <Group
+            key={g.task.id}
+            group={g}
+            runningEntryId={hasRunning(g) ? running!.entry.id : null}
+            now={now}
+            money={money}
+            busy={busy}
+            expanded={!collapsed.has(g.task.id)}
+            onToggle={() => toggle(g.task.id)}
+            onRate={(rate) => updateTask.mutate({ path: { id: g.task.id }, body: { rate } })}
+            onPlay={() => start.mutate({ body: { taskId: g.task.id } })}
+            onStop={(id) => stop.mutate({ path: { id } })}
+            onDelete={(id) => remove.mutate({ path: { id } })}
+          />
+        ))}
       </main>
     </div>
   );
 }
 
-// ---------- timer bar ----------
+// ---------- start bar ----------
 
-function TimerBar(props: {
-  running?: Entry;
-  now: number;
+function StartBar(props: {
+  running: RunningEntry | null;
   busy: boolean;
-  onStart: (description: string, rate: number | null) => void;
-  onStop: (id: number) => void;
-  onUpdate: (id: number, body: { description?: string; rate?: number | null }) => void;
+  taskNames: string[];
+  onStart: (name: string) => Promise<unknown>;
 }) {
-  const { running } = props;
-  const [description, setDescription] = useState(running?.description ?? "");
-  const [rate, setRate] = useState(running?.rate?.toString() ?? "");
+  const [name, setName] = useState("");
+  const blocked = !!props.running;
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (running) props.onStop(running.id);
-    else props.onStart(description, parseRate(rate));
+    if (blocked || props.busy) return;
+    await props.onStart(name);
+    setName("");
   };
 
   return (
-    <form className={`timer ${running ? "is-running" : ""}`} onSubmit={submit}>
+    <form className="timer" onSubmit={submit}>
       <input
         className="timer-desc"
         placeholder="What are you working on?"
-        value={description}
+        list="task-names"
+        value={name}
         autoFocus
-        onChange={(e) => setDescription(e.target.value)}
-        onBlur={() =>
-          running &&
-          description !== running.description &&
-          props.onUpdate(running.id, { description })
-        }
+        onChange={(e) => setName(e.target.value)}
       />
-      <label className="rate-input" title="Hourly rate">
-        <input
-          inputMode="decimal"
-          placeholder="Rate"
-          value={rate}
-          onChange={(e) => setRate(e.target.value)}
-          onBlur={() =>
-            running &&
-            parseRate(rate) !== running.rate &&
-            props.onUpdate(running.id, { rate: parseRate(rate) })
-          }
-        />
-        <span>/h</span>
-      </label>
-      <span className="timer-clock">
-        {formatDuration(running ? props.now - Date.parse(running.startedAt) : 0)}
-      </span>
-      <button type="submit" className={running ? "btn stop" : "btn start"} disabled={props.busy}>
-        {running ? "Stop" : "Start"}
+      <datalist id="task-names">
+        {props.taskNames.map((n) => (
+          <option key={n} value={n} />
+        ))}
+      </datalist>
+      <button
+        type="submit"
+        className="btn start"
+        disabled={blocked || props.busy}
+        title={blocked ? `Stop “${props.running!.task.name || "(no description)"}” first` : undefined}
+      >
+        Start
       </button>
     </form>
   );
 }
 
-// ---------- entry row ----------
+// ---------- period toggle ----------
 
-function EntryRow(props: {
-  entry: Entry;
-  now: number;
-  money: (n: number) => string;
-  onUpdate: (body: { description?: string; rate?: number | null }) => void;
-  onResume: () => void;
-  onDelete: () => void;
-}) {
-  const { entry: e } = props;
-  const [description, setDescription] = useState(e.description);
-  const [rate, setRate] = useState(e.rate?.toString() ?? "");
-  useEffect(() => setDescription(e.description), [e.description]);
-  useEffect(() => setRate(e.rate?.toString() ?? ""), [e.rate]);
+function PeriodBar({ period, onChange }: { period: Period; onChange: (p: Period) => void }) {
+  const [customFrom, setCustomFrom] = useState(toInputDate(period.from));
+  const [customTo, setCustomTo] = useState(toInputDate(addDays(period.to, -1)));
 
-  const amount = amountOf(e, props.now);
+  const applyCustom = (fromStr: string, toStr: string) => {
+    setCustomFrom(fromStr);
+    setCustomTo(toStr);
+    const from = fromInputDate(fromStr);
+    const last = fromInputDate(toStr);
+    if (from && last && from <= last) onChange({ kind: "custom", from, to: addDays(last, 1) });
+  };
 
   return (
-    <div className="entry">
-      <input
-        className="entry-desc"
-        value={description}
-        placeholder="(no description)"
-        onChange={(ev) => setDescription(ev.target.value)}
-        onBlur={() => description !== e.description && props.onUpdate({ description })}
-        onKeyDown={(ev) => ev.key === "Enter" && ev.currentTarget.blur()}
-      />
-      <label className="rate-input small" title="Hourly rate">
-        <input
-          inputMode="decimal"
-          placeholder="Rate"
-          value={rate}
-          onChange={(ev) => setRate(ev.target.value)}
-          onBlur={() => parseRate(rate) !== e.rate && props.onUpdate({ rate: parseRate(rate) })}
-          onKeyDown={(ev) => ev.key === "Enter" && ev.currentTarget.blur()}
-        />
-        <span>/h</span>
-      </label>
-      <span className="entry-amount">{e.rate != null ? props.money(amount) : ""}</span>
-      <span className="entry-range muted">
-        {timeFmt.format(new Date(e.startedAt))} – {timeFmt.format(new Date(e.stoppedAt!))}
-      </span>
-      <span className="entry-duration">{formatDuration(durationMs(e, props.now))}</span>
-      <button className="icon" title="Start again" onClick={props.onResume}>
-        ▶
-      </button>
-      <button
-        className="icon danger"
-        title="Delete"
-        onClick={() => confirm("Delete this entry?") && props.onDelete()}
-      >
-        ✕
-      </button>
+    <div className="period">
+      <div className="segmented" role="tablist">
+        {PERIODS.map(({ kind, label }) => (
+          <button
+            key={kind}
+            role="tab"
+            aria-selected={period.kind === kind}
+            className={period.kind === kind ? "active" : ""}
+            onClick={() =>
+              kind === "custom" ? applyCustom(customFrom, customTo) : onChange(presetPeriod(kind))
+            }
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {period.kind === "custom" && (
+        <div className="custom-range">
+          <input
+            type="date"
+            aria-label="From"
+            value={customFrom}
+            max={customTo}
+            onChange={(e) => applyCustom(e.target.value, customTo)}
+          />
+          <span className="muted">to</span>
+          <input
+            type="date"
+            aria-label="To"
+            value={customTo}
+            min={customFrom}
+            onChange={(e) => applyCustom(customFrom, e.target.value)}
+          />
+        </div>
+      )}
     </div>
   );
 }
+
+// ---------- groups ----------
+
+function RateInput({ rate, onCommit }: { rate: number | null; onCommit: (r: number | null) => void }) {
+  const [value, setValue] = useState(rate?.toString() ?? "");
+  useEffect(() => setValue(rate?.toString() ?? ""), [rate]);
+  return (
+    <label className="rate-input small" title="Hourly rate for this task">
+      <input
+        inputMode="decimal"
+        placeholder="Rate"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={() => parseRate(value) !== rate && onCommit(parseRate(value))}
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      />
+      <span>/h</span>
+    </label>
+  );
+}
+
+function Group(props: {
+  group: TaskGroup;
+  runningEntryId: number | null;
+  now: number;
+  money: (n: number) => string;
+  busy: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+  onRate: (rate: number | null) => void;
+  onPlay: () => void;
+  onStop: (entryId: number) => void;
+  onDelete: (entryId: number) => void;
+}) {
+  const { task, entries } = props.group;
+  const isRunning = props.runningEntryId != null;
+  const total = groupMs(props.group, props.now);
+
+  return (
+    <section className={`group ${isRunning ? "is-running" : ""}`}>
+      <header className="group-head">
+        <button className="group-toggle" aria-expanded={props.expanded} onClick={props.onToggle}>
+          <span className="chevron">{props.expanded ? "▾" : "▸"}</span>
+          <span className="group-name">{task.name || <em className="muted">(no description)</em>}</span>
+          <span className="count">{entries.length}</span>
+        </button>
+        <RateInput rate={task.rate} onCommit={props.onRate} />
+        <span className="group-amount">{task.rate != null ? props.money(amount(total, task.rate)) : ""}</span>
+        <span className="group-duration">{formatDuration(total)}</span>
+        {isRunning ? (
+          <button
+            className="round stop"
+            title="Stop"
+            disabled={props.busy}
+            onClick={() => props.onStop(props.runningEntryId!)}
+          >
+            ■
+          </button>
+        ) : (
+          <button className="round play" title="Start this task" disabled={props.busy} onClick={props.onPlay}>
+            ▶
+          </button>
+        )}
+      </header>
+
+      {props.expanded && (
+        <ul className="group-entries">
+          {entries.map((e) => {
+            const ms = durationMs(e, props.now);
+            return (
+              <li key={e.id} className={e.stoppedAt ? "" : "running-entry"}>
+                <span className="entry-date">{dateFmt.format(new Date(e.startedAt))}</span>
+                <span className="entry-range">
+                  {timeFmt.format(new Date(e.startedAt))} –{" "}
+                  {e.stoppedAt ? timeFmt.format(new Date(e.stoppedAt)) : <span className="live">now</span>}
+                </span>
+                <span className="entry-amount muted">
+                  {task.rate != null ? props.money(amount(ms, task.rate)) : ""}
+                </span>
+                <span className="entry-duration">{formatDuration(ms)}</span>
+                {e.stoppedAt ? (
+                  <button
+                    className="icon danger"
+                    title="Delete entry"
+                    onClick={() => confirm("Delete this time entry?") && props.onDelete(e.id)}
+                  >
+                    ✕
+                  </button>
+                ) : (
+                  <span className="icon-spacer" />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function RunningElsewhere(props: { running: RunningEntry; now: number; busy: boolean; onStop: () => void }) {
+  const { entry, task } = props.running;
+  return (
+    <section className="group is-running running-elsewhere">
+      <header className="group-head">
+        <span className="group-toggle static">
+          <span className="live-dot" />
+          <span className="group-name">{task.name || <em className="muted">(no description)</em>}</span>
+          <span className="muted small">running now · outside this period</span>
+        </span>
+        <span className="group-duration">{formatDuration(durationMs(entry, props.now))}</span>
+        <button className="round stop" title="Stop" disabled={props.busy} onClick={props.onStop}>
+          ■
+        </button>
+      </header>
+    </section>
+  );
+}
+

@@ -6,11 +6,7 @@ export type ClientOptions = {
 
 export type Entry = {
     id: number;
-    description: string;
-    /**
-     * Hourly rate; null when unbilled
-     */
-    rate: number | null;
+    taskId: number;
     /**
      * ISO 8601 timestamp
      */
@@ -21,32 +17,136 @@ export type Entry = {
     stoppedAt: string | null;
 };
 
+export type Task = {
+    id: number;
+    name: string;
+    /**
+     * Hourly rate for every entry of this task; null when unbilled
+     */
+    rate: number | null;
+};
+
+export type RunningEntry = {
+    entry: Entry;
+    task: Task;
+};
+
+export type TaskGroup = {
+    task: Task;
+    /**
+     * Newest first
+     */
+    entries: Array<Entry>;
+};
+
+export type Timesheet = {
+    /**
+     * The running timer, even if it started outside the period
+     */
+    running: RunningEntry | null;
+    /**
+     * Tasks with entries in the period, most recently active first
+     */
+    groups: Array<TaskGroup>;
+};
+
 export type Error = {
     error: string;
 };
 
-export type StartEntry = {
-    description?: string;
+export type UpdateTask = {
     rate?: number | null;
 };
 
+export type StartEntry = {
+    /**
+     * Restart an existing task
+     */
+    taskId?: number;
+    /**
+     * Start by name; the task is created if new
+     */
+    name?: string;
+};
+
 export type UpdateEntry = {
-    description?: string;
-    rate?: number | null;
     startedAt?: string;
     stoppedAt?: string | null;
 };
 
-export type ListEntriesData = {
+export type GetTimesheetData = {
     body?: never;
     path?: never;
-    query?: {
-        limit?: number;
+    query: {
+        /**
+         * Inclusive start (entries that started at or after)
+         */
+        from: string;
+        /**
+         * Exclusive end
+         */
+        to: string;
     };
-    url: '/api/entries';
+    url: '/api/timesheet';
 };
 
-export type ListEntriesErrors = {
+export type GetTimesheetErrors = {
+    /**
+     * Bad period
+     */
+    400: Error;
+    /**
+     * Not signed in
+     */
+    401: Error;
+};
+
+export type GetTimesheetError = GetTimesheetErrors[keyof GetTimesheetErrors];
+
+export type GetTimesheetResponses = {
+    /**
+     * Timesheet
+     */
+    200: Timesheet;
+};
+
+export type GetTimesheetResponse = GetTimesheetResponses[keyof GetTimesheetResponses];
+
+export type ListTasksData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/tasks';
+};
+
+export type ListTasksErrors = {
+    /**
+     * Not signed in
+     */
+    401: Error;
+};
+
+export type ListTasksError = ListTasksErrors[keyof ListTasksErrors];
+
+export type ListTasksResponses = {
+    /**
+     * Tasks
+     */
+    200: Array<Task>;
+};
+
+export type ListTasksResponse = ListTasksResponses[keyof ListTasksResponses];
+
+export type UpdateTaskData = {
+    body?: UpdateTask;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/tasks/{id}';
+};
+
+export type UpdateTaskErrors = {
     /**
      * Validation Error
      */
@@ -59,18 +159,22 @@ export type ListEntriesErrors = {
      * Not signed in
      */
     401: Error;
-};
-
-export type ListEntriesError = ListEntriesErrors[keyof ListEntriesErrors];
-
-export type ListEntriesResponses = {
     /**
-     * Entries
+     * Not found
      */
-    200: Array<Entry>;
+    404: Error;
 };
 
-export type ListEntriesResponse = ListEntriesResponses[keyof ListEntriesResponses];
+export type UpdateTaskError = UpdateTaskErrors[keyof UpdateTaskErrors];
+
+export type UpdateTaskResponses = {
+    /**
+     * The updated task
+     */
+    200: Task;
+};
+
+export type UpdateTaskResponse = UpdateTaskResponses[keyof UpdateTaskResponses];
 
 export type StartEntryData = {
     body?: StartEntry;
@@ -92,6 +196,10 @@ export type StartEntryErrors = {
      * Not signed in
      */
     401: Error;
+    /**
+     * Not found
+     */
+    404: Error;
 };
 
 export type StartEntryError = StartEntryErrors[keyof StartEntryErrors];
@@ -100,7 +208,7 @@ export type StartEntryResponses = {
     /**
      * The new running entry
      */
-    201: Entry;
+    201: RunningEntry;
 };
 
 export type StartEntryResponse = StartEntryResponses[keyof StartEntryResponses];
@@ -128,7 +236,7 @@ export type StopEntryErrors = {
      */
     401: Error;
     /**
-     * Entry not found
+     * Not found
      */
     404: Error;
 };
@@ -167,7 +275,7 @@ export type DeleteEntryErrors = {
      */
     401: Error;
     /**
-     * Entry not found
+     * Not found
      */
     404: Error;
 };
@@ -206,7 +314,7 @@ export type UpdateEntryErrors = {
      */
     401: Error;
     /**
-     * Entry not found
+     * Not found
      */
     404: Error;
 };

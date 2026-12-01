@@ -3,8 +3,8 @@
 import { queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { deleteEntry, listEntries, type Options, startEntry, stopEntry, updateEntry } from '../sdk.gen';
-import type { DeleteEntryData, DeleteEntryError, DeleteEntryResponse, ListEntriesData, ListEntriesError, ListEntriesResponse, StartEntryData, StartEntryError, StartEntryResponse, StopEntryData, StopEntryError, StopEntryResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse } from '../types.gen';
+import { deleteEntry, getTimesheet, listTasks, type Options, startEntry, stopEntry, updateEntry, updateTask } from '../sdk.gen';
+import type { DeleteEntryData, DeleteEntryError, DeleteEntryResponse, GetTimesheetData, GetTimesheetError, GetTimesheetResponse, ListTasksData, ListTasksError, ListTasksResponse, StartEntryData, StartEntryError, StartEntryResponse, StopEntryData, StopEntryError, StopEntryResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse, UpdateTaskData, UpdateTaskError, UpdateTaskResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -39,14 +39,14 @@ const createQueryKey = <TOptions extends Options>(id: string, options?: TOptions
     return [params];
 };
 
-export const listEntriesQueryKey = (options?: Options<ListEntriesData>) => createQueryKey('listEntries', options);
+export const getTimesheetQueryKey = (options: Options<GetTimesheetData>) => createQueryKey('getTimesheet', options);
 
 /**
- * List time entries, newest first
+ * Entries in a period, grouped by task, plus the running timer
  */
-export const listEntriesOptions = (options?: Options<ListEntriesData>) => queryOptions<ListEntriesResponse, ListEntriesError, ListEntriesResponse, ReturnType<typeof listEntriesQueryKey>>({
+export const getTimesheetOptions = (options: Options<GetTimesheetData>) => queryOptions<GetTimesheetResponse, GetTimesheetError, GetTimesheetResponse, ReturnType<typeof getTimesheetQueryKey>>({
     queryFn: async ({ queryKey, signal }) => {
-        const { data } = await listEntries({
+        const { data } = await getTimesheet({
             ...options,
             ...queryKey[0],
             signal,
@@ -54,11 +54,46 @@ export const listEntriesOptions = (options?: Options<ListEntriesData>) => queryO
         });
         return data;
     },
-    queryKey: listEntriesQueryKey(options)
+    queryKey: getTimesheetQueryKey(options)
+});
+
+export const listTasksQueryKey = (options?: Options<ListTasksData>) => createQueryKey('listTasks', options);
+
+/**
+ * All tasks, most recently created first
+ */
+export const listTasksOptions = (options?: Options<ListTasksData>) => queryOptions<ListTasksResponse, ListTasksError, ListTasksResponse, ReturnType<typeof listTasksQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listTasks({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listTasksQueryKey(options)
 });
 
 /**
- * Start a timer (stops any running timer first)
+ * Set a task's hourly rate (applies to all its entries)
+ */
+export const updateTaskMutation = (options?: Partial<Options<UpdateTaskData>>): UseMutationOptions<UpdateTaskResponse, UpdateTaskError, Options<UpdateTaskData>> => {
+    const mutationOptions: UseMutationOptions<UpdateTaskResponse, UpdateTaskError, Options<UpdateTaskData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateTask({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Start a timer for a task (stops any running timer first)
  */
 export const startEntryMutation = (options?: Partial<Options<StartEntryData>>): UseMutationOptions<StartEntryResponse, StartEntryError, Options<StartEntryData>> => {
     const mutationOptions: UseMutationOptions<StartEntryResponse, StartEntryError, Options<StartEntryData>> = {
@@ -109,7 +144,7 @@ export const deleteEntryMutation = (options?: Partial<Options<DeleteEntryData>>)
 };
 
 /**
- * Edit an entry
+ * Adjust an entry's start/stop time
  */
 export const updateEntryMutation = (options?: Partial<Options<UpdateEntryData>>): UseMutationOptions<UpdateEntryResponse, UpdateEntryError, Options<UpdateEntryData>> => {
     const mutationOptions: UseMutationOptions<UpdateEntryResponse, UpdateEntryError, Options<UpdateEntryData>> = {
