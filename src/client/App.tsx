@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   deleteEntryMutation,
@@ -460,7 +460,7 @@ function GroupName({ name, onRename }: { name: string; onRename: (name: string) 
 
 // ---------- editable entry times ----------
 
-/** Parses "9:05", "09:05" or "0905" into hours and minutes. */
+/** Parses "9:05", "09:05", "0905" or "905" into hours and minutes. */
 function parseHHMM(text: string): { h: number; m: number } | null {
   const match = /^(\d{1,2}):?(\d{2})$/.exec(text.trim());
   if (!match) return null;
@@ -503,12 +503,18 @@ function editEnd(e: Entry, text: string, now: number): TimeEdit {
 }
 
 /** A time that turns into a text box when clicked. `onCommit` returns an error message to keep editing. */
+/** "1745" → "17:45": four digits typed (or pasted) without a colon get one inserted. */
+const withColon = (v: string) => (/^\d{4}$/.test(v) ? `${v.slice(0, 2)}:${v.slice(2)}` : v);
+
 function TimeField(props: { label: string; value: Date; onCommit: (text: string) => string | null }) {
   const shown = timeFmt.format(props.value);
   const hhmm = `${String(props.value.getHours()).padStart(2, "0")}:${String(props.value.getMinutes()).padStart(2, "0")}`;
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(hhmm);
   const [error, setError] = useState<string | null>(null);
+  // Enter/Escape unmount the input, and some browsers then fire a blur; this stops it saving a second time
+  // (or saving a value the user just cancelled).
+  const finished = useRef(false);
 
   if (!editing) {
     return (
@@ -517,6 +523,7 @@ function TimeField(props: { label: string; value: Date; onCommit: (text: string)
         title={`Click to edit ${props.label}`}
         aria-label={`${props.label} ${shown}, click to edit`}
         onClick={() => {
+          finished.current = false;
           setText(hhmm);
           setError(null);
           setEditing(true);
@@ -528,10 +535,12 @@ function TimeField(props: { label: string; value: Date; onCommit: (text: string)
   }
 
   const cancel = () => {
+    finished.current = true;
     setEditing(false);
     setError(null);
   };
   const commit = () => {
+    if (finished.current) return;
     if (text.trim() === hhmm) return cancel();
     const err = props.onCommit(text);
     if (err) setError(err);
@@ -550,14 +559,11 @@ function TimeField(props: { label: string; value: Date; onCommit: (text: string)
         maxLength={5}
         onFocus={(e) => e.currentTarget.select()}
         onChange={(e) => {
-          setText(e.target.value);
+          setText(withColon(e.target.value));
           setError(null);
         }}
-        onBlur={() => {
-          // Clicking away saves a valid change; an invalid one is discarded rather than trapping focus.
-          if (text.trim() !== hhmm) props.onCommit(text);
-          cancel();
-        }}
+        // Clicking away saves a valid change; an invalid one stays open with its error (Escape reverts).
+        onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
@@ -644,7 +650,7 @@ function Group(props: {
                     label="start time"
                     value={new Date(e.startedAt)}
                     onCommit={(hhmm) => {
-                      const r = editStart(e, hhmm, props.now);
+                      const r = editStart(e, hhmm, Date.now());
                       if ("error" in r) return r.error;
                       props.onUpdateEntry(e.id, { startedAt: r.at.toISOString() });
                       return null;
@@ -656,7 +662,7 @@ function Group(props: {
                       label="end time"
                       value={new Date(e.stoppedAt)}
                       onCommit={(hhmm) => {
-                        const r = editEnd(e, hhmm, props.now);
+                        const r = editEnd(e, hhmm, Date.now());
                         if ("error" in r) return r.error;
                         props.onUpdateEntry(e.id, { stoppedAt: r.at.toISOString() });
                         return null;
