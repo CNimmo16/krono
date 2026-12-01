@@ -1,14 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  deleteEntryMutation,
-  getTimesheetOptions,
-  listTasksOptions,
-  startEntryMutation,
-  stopEntryMutation,
-  updateEntryMutation,
-  updateTaskMutation,
-} from "./api/@tanstack/react-query.gen";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { getTimesheetOptions, listTasksOptions } from "./api/@tanstack/react-query.gen";
+import { isTemp, useTimesheetMutations } from "./optimistic";
 import type { Entry, RunningEntry, Task, TaskGroup } from "./api";
 import { authClient } from "./auth";
 import { AuthScreen } from "./AuthScreen";
@@ -93,16 +86,8 @@ function Tracker({ email }: { email: string }) {
   });
   const tasks = useQuery(listTasksOptions());
 
-  const invalidate = () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: [{ _id: "getTimesheet" }] }),
-      qc.invalidateQueries({ queryKey: [{ _id: "listTasks" }] }),
-    ]);
-  const start = useMutation({ ...startEntryMutation(), onSuccess: invalidate });
-  const stop = useMutation({ ...stopEntryMutation(), onSuccess: invalidate });
-  const updateTask = useMutation({ ...updateTaskMutation(), onSuccess: invalidate });
-  const remove = useMutation({ ...deleteEntryMutation(), onSuccess: invalidate });
-  const updateEntry = useMutation({ ...updateEntryMutation(), onSuccess: invalidate });
+  // All of these update the cache optimistically; see optimistic.ts.
+  const { start, stop, updateEntry, remove, updateTask } = useTimesheetMutations();
 
   const running = timesheet.data?.running ?? null;
   const groups = timesheet.data?.groups ?? [];
@@ -122,7 +107,8 @@ function Tracker({ email }: { email: string }) {
   // A group is "running" only if the running entry itself falls inside the selected period.
   const hasRunning = (g: TaskGroup) => !!running && g.entries.some((e) => e.id === running.entry.id);
   const runningShown = groups.some(hasRunning);
-  const busy = start.isPending || stop.isPending;
+  // Only while a start is in flight: the new entry has a temporary id that can't be stopped or edited yet.
+  const busy = start.isPending;
 
   const error =
     timesheet.error ?? start.error ?? stop.error ?? updateTask.error ?? updateEntry.error ?? remove.error;
@@ -159,7 +145,7 @@ function Tracker({ email }: { email: string }) {
           busy={busy}
           tasks={tasks.data ?? []}
           money={money}
-          onStart={(name) => start.mutateAsync({ body: { name } })}
+          onStart={(name) => start.mutate({ body: { name } })}
         />
 
         <PeriodBar period={period} onChange={setPeriod} />
@@ -227,7 +213,7 @@ function StartBar(props: {
   busy: boolean;
   tasks: Task[];
   money: (n: number) => string;
-  onStart: (name: string) => Promise<unknown>;
+  onStart: (name: string) => void;
 }) {
   const [name, setName] = useState("");
   const [open, setOpen] = useState(false);
@@ -247,11 +233,11 @@ function StartBar(props: {
     setActive(-1);
   };
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (blocked || props.busy) return;
     setOpen(false);
-    await props.onStart(name);
+    props.onStart(name);
     setName("");
   };
 
@@ -503,6 +489,103 @@ function editEnd(e: Entry, text: string, now: number): TimeEdit {
 }
 
 /** A time that turns into a text box when clicked. `onCommit` returns an error message to keep editing. */
+const SAVING = "Still saving — try again in a moment";
+
+/** Moves an entry to another day, keeping its times of day and duration. */
+function moveToDate(
+  e: Entry,
+  date: Date,
+  now: number,
+): { body: { startedAt: string; stoppedAt?: string } } | { error: string } {
+  const s = new Date(e.startedAt);
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate(), s.getHours(), s.getMinutes(), s.getSeconds(), s.getMilliseconds());
+  if (start.getTime() > now) return { error: "Can't be in the future" };
+  if (!e.stoppedAt) return { body: { startedAt: start.toISOString() } };
+  const stop = new Date(start.getTime() + (Date.parse(e.stoppedAt) - s.getTime()));
+  if (stop.getTime() > now) return { error: "That would end in the future" };
+  return { body: { startedAt: start.toISOString(), stoppedAt: stop.toISOString() } };
+}
+
+/** A date that opens a native date picker when clicked. `onCommit` returns an error message, or null. */
+function DateField(props: { value: Date; onCommit: (date: Date) => string | null }) {
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const typing = useRef(false);
+  const current = toInputDate(props.value);
+
+  useEffect(() => {
+    if (!editing) return;
+    input.current?.focus();
+    try {
+      input.current?.showPicker(); // open the calendar straight away where supported
+    } catch {
+      /* needs a user gesture in some browsers; the field is still focused for typing */
+    }
+  }, [editing]);
+
+  if (!editing) {
+    return (
+      <button
+        className="entry-date date-field"
+        title="Click to change the date"
+        aria-label={`date ${dateFmt.format(props.value)}, click to change`}
+        onClick={() => {
+          typing.current = false;
+          setError(null);
+          setEditing(true);
+        }}
+      >
+        {dateFmt.format(props.value)}
+      </button>
+    );
+  }
+
+  const close = () => {
+    setEditing(false);
+    setError(null);
+  };
+  /** Saves the input's current date if it's complete and changed; otherwise just closes. */
+  const commit = (value: string) => {
+    const picked = fromInputDate(value);
+    if (!picked || value === current) return close();
+    const err = props.onCommit(picked);
+    if (err) setError(err);
+    else close();
+  };
+
+  return (
+    <span className="entry-date date-edit">
+      <input
+        ref={input}
+        type="date"
+        className={`date-input ${error ? "invalid" : ""}`}
+        aria-label="date"
+        aria-invalid={!!error}
+        defaultValue={current}
+        max={toInputDate(new Date())}
+        onKeyDown={(ev) => {
+          if (ev.key === "Escape") return close();
+          if (ev.key === "Enter") return commit(ev.currentTarget.value);
+          // Typing changes one segment at a time (each firing a change), so wait for Enter or blur.
+          if (ev.key !== "Tab") typing.current = true;
+        }}
+        onChange={(ev) => {
+          setError(null);
+          // A date picked from the calendar (no typing) saves at once.
+          if (!typing.current) commit(ev.target.value);
+        }}
+        onBlur={(ev) => (typing.current ? commit(ev.currentTarget.value) : close())}
+      />
+      {error && (
+        <span role="alert" className="time-error">
+          {error}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** "1745" → "17:45": four digits typed (or pasted) without a colon get one inserted. */
 const withColon = (v: string) => (/^\d{4}$/.test(v) ? `${v.slice(0, 2)}:${v.slice(2)}` : v);
 
@@ -644,12 +727,22 @@ function Group(props: {
             const ms = durationMs(e, props.now);
             return (
               <li key={e.id} className={e.stoppedAt ? "" : "running-entry"}>
-                <span className="entry-date">{dateFmt.format(new Date(e.startedAt))}</span>
+                <DateField
+                  value={new Date(e.startedAt)}
+                  onCommit={(date) => {
+                    if (isTemp(e.id)) return SAVING;
+                    const r = moveToDate(e, date, Date.now());
+                    if ("error" in r) return r.error;
+                    props.onUpdateEntry(e.id, r.body);
+                    return null;
+                  }}
+                />
                 <span className="entry-range">
                   <TimeField
                     label="start time"
                     value={new Date(e.startedAt)}
                     onCommit={(hhmm) => {
+                      if (isTemp(e.id)) return SAVING;
                       const r = editStart(e, hhmm, Date.now());
                       if ("error" in r) return r.error;
                       props.onUpdateEntry(e.id, { startedAt: r.at.toISOString() });
@@ -662,6 +755,7 @@ function Group(props: {
                       label="end time"
                       value={new Date(e.stoppedAt)}
                       onCommit={(hhmm) => {
+                        if (isTemp(e.id)) return SAVING;
                         const r = editEnd(e, hhmm, Date.now());
                         if ("error" in r) return r.error;
                         props.onUpdateEntry(e.id, { stoppedAt: r.at.toISOString() });
