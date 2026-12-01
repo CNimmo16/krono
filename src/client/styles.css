@@ -98,50 +98,98 @@ input { font: inherit; color: inherit; }
 .btn.stop:hover { background: var(--red-dark); }
 .btn:disabled, .btn:disabled:hover { background: #c3ccc7; cursor: not-allowed; }
 
-/* ---- period toggle ---- */
-.period { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
-.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 3px; overflow: hidden; background: var(--card); }
-.segmented button {
-  background: none;
-  border: none;
-  border-right: 1px solid var(--border);
-  padding: 8px 16px;
-  font: inherit;
-  font-size: 14px;
+/* ---- period header (title + nav on the left, stat tiles on the right) ---- */
+.period-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.period-nav { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.nav-btn {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--card);
   color: var(--text);
+  font-size: 18px;
+  line-height: 1;
   cursor: pointer;
 }
-.segmented button:last-child { border-right: none; }
-.segmented button:hover { background: var(--bg); }
-.segmented button.active { background: var(--accent); color: #fff; }
-.custom-range { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.nav-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-dark); }
+.nav-btn:disabled { color: #c3ccc7; cursor: default; }
+.period-kind {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--card);
+  font-size: 14px;
+}
+.period-kind select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.period-kind:hover { border-color: var(--accent); }
+.period-kind:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.caret { color: var(--muted); font-size: 11px; margin-left: 2px; }
+.today-link { font-size: 13px; margin-left: 6px; }
+.period-title { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.01em; }
+.custom-range { display: flex; align-items: center; gap: 8px; font-size: 14px; margin-top: 8px; }
 .custom-range input { border: 1px solid var(--border); border-radius: 3px; padding: 6px 8px; background: #fff; }
 .custom-range input:focus { border-color: var(--accent); outline: none; }
 
-.summary {
+.stats { display: flex; gap: 10px; }
+.stat {
   display: flex;
-  justify-content: space-between;
-  padding: 10px 20px;
-  background: var(--header);
-  color: #4d5651;
-  font-size: 14px;
-  border: 1px solid var(--border);
-  border-bottom: none;
-}
-.summary-totals { display: flex; gap: 16px; }
-
-/* ---- task groups ---- */
-.group {
+  flex-direction: column;
+  min-width: 120px;
+  padding: 8px 14px;
   background: var(--card);
   border: 1px solid var(--border);
-  border-left: 3px solid transparent;
-  margin-top: -1px;
+  border-radius: 4px;
 }
+.stat-label { font-size: 12px; color: var(--muted); }
+.stat-value { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stat-value .breakdown { font-size: 15px; font-weight: 500; }
+
+/* ---- task list: one card; every row shares the column grid ---- */
+.task-list { background: var(--card); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 118px 92px 80px 32px;
+  grid-template-areas: "task rate amount time action";
+  column-gap: 14px;
+  align-items: center;
+}
+.c-task { grid-area: task; min-width: 0; }
+.c-rate { grid-area: rate; }
+.c-amount { grid-area: amount; text-align: right; font-variant-numeric: tabular-nums; }
+.c-time { grid-area: time; text-align: right; font-variant-numeric: tabular-nums; }
+.c-action { grid-area: action; justify-self: center; }
+.list-header {
+  padding: 8px 12px 8px 16px;
+  font-size: 12px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+}
+
+/* ---- task groups ---- */
+.group { border-left: 3px solid transparent; }
+.group + .group { border-top: 1px solid var(--border); }
 .group.is-running { border-left-color: var(--accent); background: var(--accent-tint); }
 .group.is-running .group-duration { color: var(--accent-dark); }
-.running-elsewhere { margin-bottom: 16px; margin-top: 0; }
+.running-elsewhere {
+  margin-bottom: 16px;
+  background: var(--accent-tint);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+}
 
-.group-head { display: flex; align-items: center; gap: 16px; padding: 8px 12px 8px 8px; }
+.group-head { padding: 8px 12px 8px 8px; }
 .group-toggle {
   flex: 1;
   min-width: 0;
@@ -199,17 +247,10 @@ input { font: inherit; color: inherit; }
   flex: 0 1 360px;
   outline: none;
 }
-.count {
-  font-size: 12px;
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 0 7px;
-  line-height: 18px;
-}
+.count { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .small { font-size: 13px; }
-.group-amount { min-width: 84px; text-align: right; font-variant-numeric: tabular-nums; font-size: 14px; }
-.group-duration { font-weight: 600; font-variant-numeric: tabular-nums; min-width: 76px; text-align: right; }
+.group-amount { font-size: 14px; }
+.group-duration { font-weight: 600; }
 
 .round {
   width: 32px;
@@ -230,21 +271,12 @@ input { font: inherit; color: inherit; }
 .round:disabled { opacity: 0.5; cursor: wait; }
 
 .group-entries { list-style: none; margin: 0; padding: 0 0 6px; }
-.group-entries li {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 6px 12px 6px 46px;
-  font-size: 14px;
-  border-top: 1px solid var(--rule);
-}
-.entry-date { color: var(--muted); min-width: 110px; }
-.entry-range { flex: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.entry-amount { min-width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
-.entry-duration { font-variant-numeric: tabular-nums; min-width: 76px; text-align: right; }
+.entry-row { padding: 5px 12px 5px 44px; font-size: 14px; border-top: 1px solid var(--rule); }
+.entry-when { display: flex; align-items: center; gap: 2px; }
+.when-sep { color: var(--muted); margin: 0 4px 0 2px; }
+.entry-range { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .running-entry .entry-duration, .live { color: var(--accent-dark); font-weight: 600; }
-.icon-spacer { width: 32px; flex-shrink: 0; }
-.group-entries .icon { width: 32px; flex-shrink: 0; }
+.entry-row .icon { width: 28px; }
 
 .live-dot {
   width: 8px;
@@ -273,11 +305,19 @@ input { font: inherit; color: inherit; }
 .empty { text-align: center; color: var(--muted); padding: 48px 0; }
 .error { color: var(--red-dark); background: #fdecea; padding: 10px 14px; border-radius: 3px; }
 
-@media (max-width: 720px) {
-  .group-head { flex-wrap: wrap; }
-  .group-toggle { flex-basis: 100%; }
-  .group-entries li { padding-left: 20px; }
-  .entry-amount { display: none; }
+@media (max-width: 640px) {
+  /* Narrow: the task (or entry time) gets its own line; rate, amount, time and action sit beneath. */
+  .cols {
+    grid-template-columns: auto minmax(0, 1fr) auto 32px;
+    grid-template-areas: "task task task task" "rate amount time action";
+    row-gap: 4px;
+  }
+  .c-amount { text-align: left; }
+  .list-header { display: none; }
+  .entry-row { padding-left: 20px; }
+  .period-header { align-items: flex-start; }
+  .stats { width: 100%; }
+  .stat { flex: 1; min-width: 0; }
 }
 
 /* ---- auth ---- */

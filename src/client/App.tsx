@@ -9,20 +9,16 @@ import { AuthScreen } from "./AuthScreen";
 import { CURRENCIES, DEFAULT_CURRENCY, type Currency } from "../shared/currencies";
 import {
   addDays,
+  canStepForward,
   fromInputDate,
   periodLabel,
+  periodName,
   presetPeriod,
+  stepPeriod,
   toInputDate,
   type Period,
   type PeriodKind,
 } from "./period";
-
-const PERIODS: { kind: PeriodKind; label: string }[] = [
-  { kind: "today", label: "Today" },
-  { kind: "week", label: "This week" },
-  { kind: "month", label: "This month" },
-  { kind: "custom", label: "Custom" },
-];
 
 // ---------- formatting helpers ----------
 
@@ -148,7 +144,18 @@ function Tracker({ email }: { email: string }) {
           onStart={(name) => start.mutate({ body: { name, currency: lastTaskCurrency } })}
         />
 
-        <PeriodBar period={period} onChange={setPeriod} />
+        <PeriodHeader period={period} onChange={setPeriod}>
+          <div className="stat">
+            <span className="stat-label">Time tracked</span>
+            <span className="stat-value">{formatDuration(totalMs)}</span>
+          </div>
+          <div className="stat">
+            <span className="stat-label">Earned</span>
+            <span className="stat-value">
+              <TotalAmount total={total} display={displayCurrency} ratesFailed={rates.isError} />
+            </span>
+          </div>
+        </PeriodHeader>
 
         {error && (
           <p className="error">Something went wrong: {String((error as any)?.error ?? error)}</p>
@@ -163,45 +170,43 @@ function Tracker({ email }: { email: string }) {
           />
         )}
 
-        <section className="summary">
-          <span>
-            <strong>{PERIODS.find((p) => p.kind === period.kind)!.label}</strong>
-            <span className="muted"> · {periodLabel(period)}</span>
-          </span>
-          <span className="summary-totals">
-            <TotalAmount total={total} display={displayCurrency} ratesFailed={rates.isError} />
-            <span>
-              Total: <strong>{formatDuration(totalMs)}</strong>
-            </span>
-          </span>
-        </section>
-
         {timesheet.isPending && <p className="muted">Loading…</p>}
         {!timesheet.isPending && groups.length === 0 && (
           <p className="empty">No time tracked in this period.</p>
         )}
 
-        {groups.map((g) => (
-          <Group
-            key={g.task.id}
-            group={g}
-            runningEntryId={hasRunning(g) ? running!.entry.id : null}
-            now={now}
-            busy={busy}
-            expanded={!collapsed.has(g.task.id)}
-            onToggle={() => toggle(g.task.id)}
-            onRate={(rate) => updateTask.mutate({ path: { id: g.task.id }, body: { rate } })}
-            onCurrency={(currency) => {
-              setLastTaskCurrency(currency);
-              updateTask.mutate({ path: { id: g.task.id }, body: { currency } });
-            }}
-            onRename={(name) => updateTask.mutate({ path: { id: g.task.id }, body: { name } })}
-            onPlay={() => start.mutate({ body: { taskId: g.task.id } })}
-            onStop={(id) => stop.mutate({ path: { id } })}
-            onDelete={(id) => remove.mutate({ path: { id } })}
-            onUpdateEntry={(id, body) => updateEntry.mutate({ path: { id }, body })}
-          />
-        ))}
+        {groups.length > 0 && (
+          <section className="task-list" aria-label="Tasks in this period">
+            <div className="cols list-header" aria-hidden="true">
+              <span className="c-task">Task</span>
+              <span className="c-rate">Rate</span>
+              <span className="c-amount">Amount</span>
+              <span className="c-time">Time</span>
+              <span className="c-action" />
+            </div>
+            {groups.map((g) => (
+              <Group
+                key={g.task.id}
+                group={g}
+                runningEntryId={hasRunning(g) ? running!.entry.id : null}
+                now={now}
+                busy={busy}
+                expanded={!collapsed.has(g.task.id)}
+                onToggle={() => toggle(g.task.id)}
+                onRate={(rate) => updateTask.mutate({ path: { id: g.task.id }, body: { rate } })}
+                onCurrency={(currency) => {
+                  setLastTaskCurrency(currency);
+                  updateTask.mutate({ path: { id: g.task.id }, body: { currency } });
+                }}
+                onRename={(name) => updateTask.mutate({ path: { id: g.task.id }, body: { name } })}
+                onPlay={() => start.mutate({ body: { taskId: g.task.id } })}
+                onStop={(id) => stop.mutate({ path: { id } })}
+                onDelete={(id) => remove.mutate({ path: { id } })}
+                onUpdateEntry={(id, body) => updateEntry.mutate({ path: { id }, body })}
+              />
+            ))}
+          </section>
+        )}
       </main>
     </div>
   );
@@ -211,12 +216,12 @@ function Tracker({ email }: { email: string }) {
 
 function TotalAmount(props: { total: PeriodTotal; display: Currency; ratesFailed: boolean }) {
   const { total } = props;
-  if (total.kind === "none") return null;
+  if (total.kind === "none") return <span className="muted">—</span>;
   if (total.kind === "breakdown") {
     // Mixed currencies without rates: show each subtotal rather than a wrong sum.
     return (
       <span
-        className="muted"
+        className="breakdown"
         title={props.ratesFailed ? "Exchange rates are unavailable, so totals aren't converted" : "Loading exchange rates…"}
       >
         {total.parts.map((p) => formatMoney(p.amount, p.currency)).join(" + ")}
@@ -225,7 +230,6 @@ function TotalAmount(props: { total: PeriodTotal; display: Currency; ratesFailed
   }
   return (
     <span
-      className="muted"
       title={total.converted ? `Converted to ${props.display} at ECB reference rates from ${total.ratesDate}` : undefined}
     >
       {total.converted ? "≈ " : ""}
@@ -307,7 +311,8 @@ function StartBar(props: {
             setOpen(true);
             setActive(-1);
           }}
-          onFocus={() => setOpen(true)}
+          // Not on focus: the field autofocuses on load, and an open list would cover the period controls.
+          onClick={() => setOpen(true)}
           onBlur={() => setOpen(false)}
           onKeyDown={onKeyDown}
         />
@@ -353,57 +358,95 @@ function StartBar(props: {
   );
 }
 
-// ---------- period toggle ----------
+// ---------- period header ----------
 
-function PeriodBar({ period, onChange }: { period: Period; onChange: (p: Period) => void }) {
-  const [customFrom, setCustomFrom] = useState(toInputDate(period.from));
-  const [customTo, setCustomTo] = useState(toInputDate(addDays(period.to, -1)));
+const PERIOD_KINDS: { kind: PeriodKind; label: string }[] = [
+  { kind: "day", label: "Day" },
+  { kind: "week", label: "Week" },
+  { kind: "month", label: "Month" },
+  { kind: "custom", label: "Custom range" },
+];
 
-  const applyCustom = (fromStr: string, toStr: string) => {
-    setCustomFrom(fromStr);
-    setCustomTo(toStr);
-    const from = fromInputDate(fromStr);
-    const last = fromInputDate(toStr);
-    if (from && last && from <= last) onChange({ kind: "custom", from, to: addDays(last, 1) });
+/** The selected period as the page title, with a kind menu and previous/next arrows; stats sit on the right. */
+function PeriodHeader(props: { period: Period; onChange: (p: Period) => void; children: React.ReactNode }) {
+  const { period, onChange } = props;
+  const lastDay = addDays(period.to, -1);
+  // The day/week/month containing today, for the "Back to this week" shortcut.
+  const current = period.kind === "custom" ? null : presetPeriod(period.kind);
+
+  const pickKind = (kind: PeriodKind) =>
+    // Custom starts from whatever range is showing, so it can be adjusted from there.
+    onChange(kind === "custom" ? { ...period, kind } : presetPeriod(kind));
+
+  const setCustom = (which: "from" | "to", value: string) => {
+    const d = fromInputDate(value);
+    if (!d) return;
+    // Keep the range valid by moving the other end if the two cross.
+    let from = which === "from" ? d : period.from;
+    let last = which === "to" ? d : lastDay;
+    if (from > last) [from, last] = which === "from" ? [from, from] : [last, last];
+    onChange({ kind: "custom", from, to: addDays(last, 1) });
   };
 
   return (
-    <div className="period">
-      <div className="segmented" role="tablist">
-        {PERIODS.map(({ kind, label }) => (
-          <button
-            key={kind}
-            role="tab"
-            aria-selected={period.kind === kind}
-            className={period.kind === kind ? "active" : ""}
-            onClick={() =>
-              kind === "custom" ? applyCustom(customFrom, customTo) : onChange(presetPeriod(kind))
-            }
-          >
-            {label}
+    <section className="period-header">
+      <div className="period-main">
+        <div className="period-nav">
+          <button className="nav-btn" aria-label="Previous period" onClick={() => onChange(stepPeriod(period, -1))}>
+            ‹
           </button>
-        ))}
-      </div>
-      {period.kind === "custom" && (
-        <div className="custom-range">
-          <input
-            type="date"
-            aria-label="From"
-            value={customFrom}
-            max={customTo}
-            onChange={(e) => applyCustom(e.target.value, customTo)}
-          />
-          <span className="muted">to</span>
-          <input
-            type="date"
-            aria-label="To"
-            value={customTo}
-            min={customFrom}
-            onChange={(e) => applyCustom(customFrom, e.target.value)}
-          />
+          {/* The visible name is a label for a transparent native <select> laid over it. */}
+          <span className="period-kind">
+            <span aria-hidden="true">
+              {periodName(period)} <span className="caret">▾</span>
+            </span>
+            <select
+              aria-label="Period"
+              value={period.kind}
+              onChange={(e) => pickKind(e.target.value as PeriodKind)}
+            >
+              {PERIOD_KINDS.map(({ kind, label }) => (
+                <option key={kind} value={kind}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </span>
+          <button
+            className="nav-btn"
+            aria-label="Next period"
+            disabled={!canStepForward(period)}
+            onClick={() => onChange(stepPeriod(period, 1))}
+          >
+            ›
+          </button>
+          {current && canStepForward(period) && (
+            <button className="link today-link" onClick={() => onChange(current)}>
+              Back to {periodName(current).toLowerCase()}
+            </button>
+          )}
         </div>
-      )}
-    </div>
+        <h1 className="period-title">{periodLabel(period)}</h1>
+        {period.kind === "custom" && (
+          <div className="custom-range">
+            <input
+              type="date"
+              aria-label="From"
+              value={toInputDate(period.from)}
+              onChange={(e) => setCustom("from", e.target.value)}
+            />
+            <span className="muted">to</span>
+            <input
+              type="date"
+              aria-label="To"
+              value={toInputDate(lastDay)}
+              onChange={(e) => setCustom("to", e.target.value)}
+            />
+          </div>
+        )}
+      </div>
+      <div className="stats">{props.children}</div>
+    </section>
   );
 }
 
@@ -741,9 +784,9 @@ function Group(props: {
 
   return (
     <section className={`group ${isRunning ? "is-running" : ""}`}>
-      <header className="group-head">
+      <header className="group-head cols">
         {/* Clicking the row toggles it; clicking the name itself edits it. */}
-        <div className="group-toggle" onClick={props.onToggle}>
+        <div className="group-toggle c-task" onClick={props.onToggle}>
           <button
             className="chevron"
             aria-expanded={props.expanded}
@@ -756,14 +799,20 @@ function Group(props: {
             {props.expanded ? "▾" : "▸"}
           </button>
           <GroupName name={task.name} onRename={props.onRename} />
-          <span className="count">{entries.length}</span>
+          <span className="count">
+            · {entries.length} {entries.length === 1 ? "entry" : "entries"}
+          </span>
         </div>
-        <RateInput rate={task.rate} currency={task.currency} onCommit={props.onRate} onCurrency={props.onCurrency} />
-        <span className="group-amount">{task.rate != null ? formatMoney(amount(total, task.rate), task.currency) : ""}</span>
-        <span className="group-duration">{formatDuration(total)}</span>
+        <div className="c-rate">
+          <RateInput rate={task.rate} currency={task.currency} onCommit={props.onRate} onCurrency={props.onCurrency} />
+        </div>
+        <span className="c-amount group-amount">
+          {task.rate != null ? formatMoney(amount(total, task.rate), task.currency) : ""}
+        </span>
+        <span className="c-time group-duration">{formatDuration(total)}</span>
         {isRunning ? (
           <button
-            className="round stop"
+            className="c-action round stop"
             title="Stop"
             disabled={props.busy}
             onClick={() => props.onStop(props.runningEntryId!)}
@@ -771,7 +820,7 @@ function Group(props: {
             ■
           </button>
         ) : (
-          <button className="round play" title="Start this task" disabled={props.busy} onClick={props.onPlay}>
+          <button className="c-action round play" title="Start this task" disabled={props.busy} onClick={props.onPlay}>
             ▶
           </button>
         )}
@@ -782,60 +831,63 @@ function Group(props: {
           {entries.map((e) => {
             const ms = durationMs(e, props.now);
             return (
-              <li key={e.id} className={e.stoppedAt ? "" : "running-entry"}>
-                <DateField
-                  value={new Date(e.startedAt)}
-                  onCommit={(date) => {
-                    if (isTemp(e.id)) return SAVING;
-                    const r = moveToDate(e, date, Date.now());
-                    if ("error" in r) return r.error;
-                    props.onUpdateEntry(e.id, r.body);
-                    return null;
-                  }}
-                />
-                <span className="entry-range">
-                  <TimeField
-                    label="start time"
+              <li key={e.id} className={`cols entry-row ${e.stoppedAt ? "" : "running-entry"}`}>
+                <span className="c-task entry-when">
+                  <DateField
                     value={new Date(e.startedAt)}
-                    onCommit={(hhmm) => {
+                    onCommit={(date) => {
                       if (isTemp(e.id)) return SAVING;
-                      const r = editStart(e, hhmm, Date.now());
+                      const r = moveToDate(e, date, Date.now());
                       if ("error" in r) return r.error;
-                      props.onUpdateEntry(e.id, { startedAt: r.at.toISOString() });
+                      props.onUpdateEntry(e.id, r.body);
                       return null;
                     }}
                   />
-                  <span className="range-dash">–</span>
-                  {e.stoppedAt ? (
+                  <span className="when-sep" aria-hidden="true">·</span>
+                  <span className="entry-range">
                     <TimeField
-                      label="end time"
-                      value={new Date(e.stoppedAt)}
+                      label="start time"
+                      value={new Date(e.startedAt)}
                       onCommit={(hhmm) => {
                         if (isTemp(e.id)) return SAVING;
-                        const r = editEnd(e, hhmm, Date.now());
+                        const r = editStart(e, hhmm, Date.now());
                         if ("error" in r) return r.error;
-                        props.onUpdateEntry(e.id, { stoppedAt: r.at.toISOString() });
+                        props.onUpdateEntry(e.id, { startedAt: r.at.toISOString() });
                         return null;
                       }}
                     />
-                  ) : (
-                    <span className="live">now</span>
-                  )}
+                    <span className="range-dash">–</span>
+                    {e.stoppedAt ? (
+                      <TimeField
+                        label="end time"
+                        value={new Date(e.stoppedAt)}
+                        onCommit={(hhmm) => {
+                          if (isTemp(e.id)) return SAVING;
+                          const r = editEnd(e, hhmm, Date.now());
+                          if ("error" in r) return r.error;
+                          props.onUpdateEntry(e.id, { stoppedAt: r.at.toISOString() });
+                          return null;
+                        }}
+                      />
+                    ) : (
+                      <span className="live">now</span>
+                    )}
+                  </span>
                 </span>
-                <span className="entry-amount muted">
+                <span className="c-amount entry-amount muted">
                   {task.rate != null ? formatMoney(amount(ms, task.rate), task.currency) : ""}
                 </span>
-                <span className="entry-duration">{formatDuration(ms)}</span>
+                <span className="c-time entry-duration">{formatDuration(ms)}</span>
                 {e.stoppedAt ? (
                   <button
-                    className="icon danger"
+                    className="c-action icon danger"
                     title="Delete entry"
                     onClick={() => confirm("Delete this time entry?") && props.onDelete(e.id)}
                   >
                     ✕
                   </button>
                 ) : (
-                  <span className="icon-spacer" />
+                  <span className="c-action" />
                 )}
               </li>
             );
@@ -850,14 +902,14 @@ function RunningElsewhere(props: { running: RunningEntry; now: number; busy: boo
   const { entry, task } = props.running;
   return (
     <section className="group is-running running-elsewhere">
-      <header className="group-head">
-        <span className="group-toggle static">
+      <header className="group-head cols">
+        <span className="group-toggle static c-task">
           <span className="live-dot" />
           <span className="group-name">{task.name || <em className="muted">(no description)</em>}</span>
           <span className="muted small">running now · outside this period</span>
         </span>
-        <span className="group-duration">{formatDuration(durationMs(entry, props.now))}</span>
-        <button className="round stop" title="Stop" disabled={props.busy} onClick={props.onStop}>
+        <span className="c-time group-duration">{formatDuration(durationMs(entry, props.now))}</span>
+        <button className="c-action round stop" title="Stop" disabled={props.busy} onClick={props.onStop}>
           ■
         </button>
       </header>
