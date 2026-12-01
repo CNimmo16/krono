@@ -76,7 +76,9 @@ export const listTasksOptions = (options?: Options<ListTasksData>) => queryOptio
 });
 
 /**
- * Set a task's hourly rate (applies to all its entries)
+ * Rename a task and/or set its hourly rate (applies to all its entries)
+ *
+ * Renaming to the name of another of your tasks merges this task's entries into that one and deletes this task; the response is then the surviving task. Its rate is kept unless it had none.
  */
 export const updateTaskMutation = (options?: Partial<Options<UpdateTaskData>>): UseMutationOptions<UpdateTaskResponse, UpdateTaskError, Options<UpdateTaskData>> => {
     const mutationOptions: UseMutationOptions<UpdateTaskResponse, UpdateTaskError, Options<UpdateTaskData>> = {

@@ -202,6 +202,7 @@ function Tracker({ email }: { email: string }) {
             expanded={!collapsed.has(g.task.id)}
             onToggle={() => toggle(g.task.id)}
             onRate={(rate) => updateTask.mutate({ path: { id: g.task.id }, body: { rate } })}
+            onRename={(name) => updateTask.mutate({ path: { id: g.task.id }, body: { name } })}
             onPlay={() => start.mutate({ body: { taskId: g.task.id } })}
             onStop={(id) => stop.mutate({ path: { id } })}
             onDelete={(id) => remove.mutate({ path: { id } })}
@@ -245,14 +246,21 @@ function StartBar(props: {
           <option key={n} value={n} />
         ))}
       </datalist>
-      <button
-        type="submit"
-        className="btn start"
-        disabled={blocked || props.busy}
-        title={blocked ? `Stop “${props.running!.task.name || "(no description)"}” first` : undefined}
+      {/* Disabled buttons swallow hover events, so the tooltip lives on a focusable wrapper. */}
+      <span
+        className={`tooltip-wrap ${blocked ? "has-tooltip" : ""}`}
+        tabIndex={blocked ? 0 : undefined}
+        aria-describedby={blocked ? "start-blocked-tip" : undefined}
       >
-        Start
-      </button>
+        <button type="submit" className="btn start" disabled={blocked || props.busy}>
+          Start
+        </button>
+        {blocked && (
+          <span role="tooltip" id="start-blocked-tip" className="tooltip">
+            Stop the current task (“{props.running!.task.name || "no description"}”) before starting a new one
+          </span>
+        )}
+      </span>
     </form>
   );
 }
@@ -331,6 +339,51 @@ function RateInput({ rate, onCommit }: { rate: number | null; onCommit: (r: numb
   );
 }
 
+function GroupName({ name, onRename }: { name: string; onRename: (name: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(name);
+
+  if (!editing) {
+    return (
+      <button
+        className="group-name"
+        title="Click to rename"
+        onClick={(e) => {
+          e.stopPropagation();
+          setValue(name);
+          setEditing(true);
+        }}
+      >
+        {name || <em className="muted">(no description)</em>}
+      </button>
+    );
+  }
+
+  const commit = () => {
+    setEditing(false);
+    if (value.trim() !== name) onRename(value);
+  };
+  return (
+    <input
+      className="group-name-input"
+      aria-label="Task name"
+      value={value}
+      autoFocus
+      onFocus={(e) => e.currentTarget.select()}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") {
+          setValue(name);
+          setEditing(false);
+        }
+      }}
+    />
+  );
+}
+
 function Group(props: {
   group: TaskGroup;
   runningEntryId: number | null;
@@ -340,6 +393,7 @@ function Group(props: {
   expanded: boolean;
   onToggle: () => void;
   onRate: (rate: number | null) => void;
+  onRename: (name: string) => void;
   onPlay: () => void;
   onStop: (entryId: number) => void;
   onDelete: (entryId: number) => void;
@@ -351,11 +405,22 @@ function Group(props: {
   return (
     <section className={`group ${isRunning ? "is-running" : ""}`}>
       <header className="group-head">
-        <button className="group-toggle" aria-expanded={props.expanded} onClick={props.onToggle}>
-          <span className="chevron">{props.expanded ? "▾" : "▸"}</span>
-          <span className="group-name">{task.name || <em className="muted">(no description)</em>}</span>
+        {/* Clicking the row toggles it; clicking the name itself edits it. */}
+        <div className="group-toggle" onClick={props.onToggle}>
+          <button
+            className="chevron"
+            aria-expanded={props.expanded}
+            aria-label={props.expanded ? "Collapse" : "Expand"}
+            onClick={(e) => {
+              e.stopPropagation();
+              props.onToggle();
+            }}
+          >
+            {props.expanded ? "▾" : "▸"}
+          </button>
+          <GroupName name={task.name} onRename={props.onRename} />
           <span className="count">{entries.length}</span>
-        </button>
+        </div>
         <RateInput rate={task.rate} onCommit={props.onRate} />
         <span className="group-amount">{task.rate != null ? props.money(amount(total, task.rate)) : ""}</span>
         <span className="group-duration">{formatDuration(total)}</span>

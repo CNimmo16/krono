@@ -145,6 +145,11 @@
       "UpdateTask": {
         "type": "object",
         "properties": {
+          "name": {
+            "description": "Rename. If another task already has this name, the two are merged into it.",
+            "type": "string",
+            "maxLength": 500
+          },
           "rate": {
             "anyOf": [
               {
@@ -304,10 +309,11 @@
         "tags": [
           "tasks"
         ],
-        "summary": "Set a task's hourly rate (applies to all its entries)",
+        "summary": "Rename a task and/or set its hourly rate (applies to all its entries)",
+        "description": "Renaming to the name of another of your tasks merges this task's entries into that one and deletes this task; the response is then the surviving task. Its rate is kept unless it had none.",
         "responses": {
           "200": {
-            "description": "The updated task",
+            "description": "The updated (or merged-into) task",
             "content": {
               "application/json": {
                 "schema": {

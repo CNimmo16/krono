@@ -47,7 +47,14 @@ const StartEntry = z
   .meta({ ref: "StartEntry" });
 
 const UpdateTask = z
-  .object({ rate: z.number().nonnegative().nullable().optional() })
+  .object({
+    name: z
+      .string()
+      .max(500)
+      .optional()
+      .describe("Rename. If another task already has this name, the two are merged into it."),
+    rate: z.number().nonnegative().nullable().optional(),
+  })
   .meta({ ref: "UpdateTask" });
 
 const UpdateEntry = z
@@ -165,25 +172,53 @@ export const api = new Hono<AppEnv>()
     describeRoute({
       operationId: "updateTask",
       tags: ["tasks"],
-      summary: "Set a task's hourly rate (applies to all its entries)",
-      responses: { 200: json(Task, "The updated task"), 401: unauthorized, 404: notFound },
+      summary: "Rename a task and/or set its hourly rate (applies to all its entries)",
+      description:
+        "Renaming to the name of another of your tasks merges this task's entries into that one and deletes " +
+        "this task; the response is then the surviving task. Its rate is kept unless it had none.",
+      responses: { 200: json(Task, "The updated (or merged-into) task"), 401: unauthorized, 404: notFound },
     }),
     validator("param", IdParam),
     validator("json", UpdateTask),
     async (c) => {
       const { id } = c.req.valid("param");
-      const { rate } = c.req.valid("json");
-      const stmt =
-        rate !== undefined
-          ? c.env.DB.prepare("UPDATE tasks SET rate = ? WHERE id = ? AND user_id = ? RETURNING id, name, rate").bind(
-              rate,
-              id,
-              c.var.user.id,
-            )
-          : c.env.DB.prepare("SELECT id, name, rate FROM tasks WHERE id = ? AND user_id = ?").bind(id, c.var.user.id);
-      const row = await stmt.first<TaskRow>();
-      if (!row) return c.json({ error: "Task not found" }, 404);
-      return c.json(toTask(row), 200);
+      const body = c.req.valid("json");
+      const uid = c.var.user.id;
+      const db = c.env.DB;
+      const byId = (taskId: number) =>
+        db.prepare("SELECT id, name, rate FROM tasks WHERE id = ? AND user_id = ?").bind(taskId, uid);
+
+      const task = await byId(id).first<TaskRow>();
+      if (!task) return c.json({ error: "Task not found" }, 404);
+
+      const name = body.name?.trim();
+      const stmts: D1PreparedStatement[] = [];
+      let resultId = id;
+
+      if (name !== undefined && name !== task.name) {
+        const clash = await db
+          .prepare("SELECT id, name, rate FROM tasks WHERE user_id = ? AND name = ?")
+          .bind(uid, name)
+          .first<TaskRow>();
+        if (clash) {
+          // Merge into the existing task: move entries over, keep its rate (or inherit ours if it has none).
+          resultId = clash.id;
+          stmts.push(
+            db.prepare("UPDATE entries SET task_id = ? WHERE task_id = ? AND user_id = ?").bind(clash.id, id, uid),
+            db.prepare("UPDATE tasks SET rate = COALESCE(rate, ?) WHERE id = ?").bind(task.rate, clash.id),
+            db.prepare("DELETE FROM tasks WHERE id = ? AND user_id = ?").bind(id, uid),
+          );
+        } else {
+          stmts.push(db.prepare("UPDATE tasks SET name = ? WHERE id = ?").bind(name, id));
+        }
+      }
+      if (body.rate !== undefined) {
+        stmts.push(db.prepare("UPDATE tasks SET rate = ? WHERE id = ?").bind(body.rate, resultId));
+      }
+      stmts.push(byId(resultId));
+
+      const results = await db.batch<TaskRow>(stmts);
+      return c.json(toTask(results[results.length - 1].results[0]), 200);
     },
   )
   .post(

@@ -55,6 +55,10 @@ export type Error = {
 };
 
 export type UpdateTask = {
+    /**
+     * Rename. If another task already has this name, the two are merged into it.
+     */
+    name?: string;
     rate?: number | null;
 };
 
@@ -169,7 +173,7 @@ export type UpdateTaskError = UpdateTaskErrors[keyof UpdateTaskErrors];
 
 export type UpdateTaskResponses = {
     /**
-     * The updated task
+     * The updated (or merged-into) task
      */
     200: Task;
 };

@@ -44,7 +44,7 @@ Time is grouped by task name; the hourly rate belongs to the task, so it applies
 | --- | --- | --- |
 | GET | `/api/timesheet?from=&to=` | Entries in `[from, to)` grouped by task, plus the running timer |
 | GET | `/api/tasks` | All tasks (used for name suggestions) |
-| PATCH | `/api/tasks/{id}` | Set a task's hourly rate |
+| PATCH | `/api/tasks/{id}` | Rename a task and/or set its hourly rate; renaming onto an existing name merges the two |
 | POST | `/api/entries/start` | Start a timer by `taskId` or `name` (find-or-create); stops any running one |
 | POST | `/api/entries/{id}/stop` | Stop a timer |
 | PATCH | `/api/entries/{id}` | Adjust start/stop times |

@@ -155,9 +155,46 @@ input { font: inherit; color: inherit; }
 }
 .group-toggle:hover { background: rgba(0, 0, 0, 0.03); }
 .group-toggle.static { cursor: default; }
+.group-toggle.static .group-name { cursor: default; }
 .group-toggle.static:hover { background: none; }
-.chevron { width: 12px; color: var(--muted); font-size: 12px; }
-.group-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chevron {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.group-name {
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 3px 6px;
+  margin-left: -7px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  cursor: text;
+}
+.group-name:hover { border-color: var(--border); background: #fff; }
+.group-name-input {
+  font-weight: 600;
+  border: 1px solid var(--blue);
+  border-radius: 3px;
+  padding: 3px 6px;
+  margin-left: -7px;
+  min-width: 0;
+  flex: 0 1 360px;
+  outline: none;
+}
 .count {
   font-size: 12px;
   color: var(--muted);
@@ -272,3 +309,37 @@ input { font: inherit; color: inherit; }
 .user { display: flex; align-items: center; gap: 16px; font-size: 13px; color: var(--muted); }
 .link { background: none; border: none; color: var(--blue-dark); cursor: pointer; font: inherit; padding: 0; }
 .link:hover { text-decoration: underline; }
+
+/* ---- tooltip (used where the target may be disabled) ---- */
+.tooltip-wrap { position: relative; display: inline-flex; border-radius: 2px; }
+.tooltip-wrap:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.tooltip-wrap.has-tooltip .btn:disabled { pointer-events: none; }
+.tooltip {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 10;
+  width: max-content;
+  max-width: 260px;
+  padding: 7px 10px;
+  border-radius: 3px;
+  background: #333;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.35;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s;
+  pointer-events: none;
+}
+.tooltip::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  right: 24px;
+  border: 5px solid transparent;
+  border-bottom-color: #333;
+}
+.tooltip-wrap:hover .tooltip,
+.tooltip-wrap:focus-visible .tooltip { opacity: 1; visibility: visible; }
