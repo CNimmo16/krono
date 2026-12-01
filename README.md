@@ -29,7 +29,7 @@ After changing Better Auth plugins/options, run `npx tsx scripts/gen-auth-schema
 
 ## Deploy
 
-Every push to `main` deploys to the **Krono** Cloudflare account via GitHub Actions
+Every push to `main` deploys to <https://app.usekrono.workers.dev> (Worker `app` in the **Krono** Cloudflare account) via GitHub Actions
 ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)): typecheck → build → check the generated
 API client is committed → apply D1 migrations (`krono` database) → `wrangler deploy`.
 

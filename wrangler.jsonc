@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "krono",
+  // Served at https://app.usekrono.workers.dev (<worker name>.<account workers.dev subdomain>).
+  "name": "app",
   // Krono Cloudflare account (not secret; the API token used by CI is).
   "account_id": "518fc94baf7b2255e7c2ef7e96a0482a",
   "workers_dev": true,
