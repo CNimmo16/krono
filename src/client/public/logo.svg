@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64" role="img" aria-label="Krono">
+  <rect x="25" y="1" width="14" height="8" rx="3" fill="#1f7a4d" />
+  <path d="M48 18l6-6" stroke="#1f7a4d" stroke-width="6" stroke-linecap="round" />
+  <circle cx="32" cy="36" r="27" fill="#1f7a4d" />
+  <path
+    d="M24 22v28M25 37l18-14M31 33l10 17"
+    fill="none"
+    stroke="#fff"
+    stroke-width="6.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <g fill="none" stroke="#17603c" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M82 15v35M99 26L83 40M88 36l12 14" />
+    <path d="M115 50V26M115 38c0-8 5-12 12-11.5" />
+    <circle cx="151" cy="38" r="12" />
+    <path d="M178 50V26M178 37a10.5 10.5 0 0 1 21 0v13" />
+    <circle cx="223" cy="38" r="12" />
+  </g>
+</svg>

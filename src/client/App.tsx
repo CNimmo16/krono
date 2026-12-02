@@ -121,7 +121,7 @@ function Tracker({ email }: { email: string }) {
   return (
     <div className="page">
       <header className="topnav">
-        <span className="logo">⏱ Krono</span>
+        <img className="logo" src="/logo.svg" alt="Krono" />
         <div className="user">
           <label className="currency" title="Currency for period totals (converted at current rates)">
             Totals in

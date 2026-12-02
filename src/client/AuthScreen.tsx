@@ -42,7 +42,9 @@ export function AuthScreen() {
   return (
     <div className="auth">
       <div className="auth-card">
-        <h1>⏱ Krono</h1>
+        <h1>
+          <img src="/logo.svg" alt="Krono" />
+        </h1>
         <p className="muted">Simple time tracking. No passwords — just a passkey.</p>
 
         <div className="tabs" role="tablist">
