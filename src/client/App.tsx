@@ -1,7 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRatesOptions, getTimesheetOptions, listTasksOptions } from "./api/@tanstack/react-query.gen";
-import { currencySymbol, formatMoney, periodTotal, useStoredCurrency, type PeriodTotal } from "./money";
+import {
+  currencySymbol,
+  earned,
+  entryMs,
+  formatMoney,
+  periodTotal,
+  useStoredCurrency,
+  type PeriodTotal,
+} from "./money";
+import { NetEarnings } from "./NetEarnings";
 import { isTemp, useTimesheetMutations } from "./optimistic";
 import type { Entry, RunningEntry, Task, TaskGroup } from "./api";
 import { authClient } from "./auth";
@@ -22,17 +31,13 @@ import {
 
 // ---------- formatting helpers ----------
 
-const durationMs = (e: Entry, now: number) =>
-  (e.stoppedAt ? Date.parse(e.stoppedAt) : now) - Date.parse(e.startedAt);
-
 function formatDuration(ms: number) {
   const s = Math.max(0, Math.floor(ms / 1000));
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
 }
 
-const amount = (ms: number, rate: number | null) => (rate == null ? 0 : (ms / 3_600_000) * rate);
-const groupMs = (g: TaskGroup, now: number) => g.entries.reduce((s, e) => s + durationMs(e, now), 0);
+const groupMs = (g: TaskGroup, now: number) => g.entries.reduce((s, e) => s + entryMs(e, now), 0);
 
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 const dateFmt = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
@@ -95,7 +100,7 @@ function Tracker({ email }: { email: string }) {
   const totalMs = groups.reduce((s, g) => s + groupMs(g, now), 0);
   const amounts = groups.map((g) => ({
     currency: g.task.currency,
-    amount: amount(groupMs(g, now), g.task.rate),
+    amount: earned(groupMs(g, now), g.task.rate),
   }));
   const needsRates = amounts.some((a) => a.amount > 0 && a.currency !== displayCurrency);
   const rates = useQuery({
@@ -159,6 +164,7 @@ function Tracker({ email }: { email: string }) {
               <TotalAmount total={total} display={displayCurrency} ratesFailed={rates.isError} />
             </span>
           </div>
+          <NetEarnings period={period} now={now} display={displayCurrency} />
         </PeriodHeader>
 
         {error && <p className="error">Something went wrong: {String((error as any)?.error ?? error)}</p>}
@@ -850,7 +856,7 @@ function Group(props: {
           />
         </div>
         <span className="c-amount group-amount">
-          {task.rate != null ? formatMoney(amount(total, task.rate), task.currency) : ""}
+          {task.rate != null ? formatMoney(earned(total, task.rate), task.currency) : ""}
         </span>
         <span className="c-time group-duration">{formatDuration(total)}</span>
         {isRunning ? (
@@ -877,7 +883,7 @@ function Group(props: {
       {props.expanded && (
         <ul className="group-entries">
           {entries.map((e) => {
-            const ms = durationMs(e, props.now);
+            const ms = entryMs(e, props.now);
             return (
               <li key={e.id} className={`cols entry-row ${e.stoppedAt ? "" : "running-entry"}`}>
                 <span className="c-task entry-when">
@@ -925,7 +931,7 @@ function Group(props: {
                   </span>
                 </span>
                 <span className="c-amount entry-amount muted">
-                  {task.rate != null ? formatMoney(amount(ms, task.rate), task.currency) : ""}
+                  {task.rate != null ? formatMoney(earned(ms, task.rate), task.currency) : ""}
                 </span>
                 <span className="c-time entry-duration">{formatDuration(ms)}</span>
                 {e.stoppedAt ? (
@@ -958,7 +964,7 @@ function RunningElsewhere(props: { running: RunningEntry; now: number; busy: boo
           <span className="group-name">{task.name || <em className="muted">(no description)</em>}</span>
           <span className="muted small">running now · outside this period</span>
         </span>
-        <span className="c-time group-duration">{formatDuration(durationMs(entry, props.now))}</span>
+        <span className="c-time group-duration">{formatDuration(entryMs(entry, props.now))}</span>
         <button className="c-action round stop" title="Stop" disabled={props.busy} onClick={props.onStop}>
           ■
         </button>

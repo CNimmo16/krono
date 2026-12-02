@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { DeleteEntryData, DeleteEntryErrors, DeleteEntryResponses, GetRatesData, GetRatesErrors, GetRatesResponses, GetTimesheetData, GetTimesheetErrors, GetTimesheetResponses, ListTasksData, ListTasksErrors, ListTasksResponses, StartEntryData, StartEntryErrors, StartEntryResponses, StopEntryData, StopEntryErrors, StopEntryResponses, UpdateEntryData, UpdateEntryErrors, UpdateEntryResponses, UpdateTaskData, UpdateTaskErrors, UpdateTaskResponses } from './types.gen';
+import type { DeleteEntryData, DeleteEntryErrors, DeleteEntryResponses, DeleteTaxSettingsData, DeleteTaxSettingsErrors, DeleteTaxSettingsResponses, GetRatesData, GetRatesErrors, GetRatesResponses, GetTaxSettingsData, GetTaxSettingsErrors, GetTaxSettingsResponses, GetTimesheetData, GetTimesheetErrors, GetTimesheetResponses, ListTasksData, ListTasksErrors, ListTasksResponses, PutTaxSettingsData, PutTaxSettingsErrors, PutTaxSettingsResponses, StartEntryData, StartEntryErrors, StartEntryResponses, StopEntryData, StopEntryErrors, StopEntryResponses, UpdateEntryData, UpdateEntryErrors, UpdateEntryResponses, UpdateTaskData, UpdateTaskErrors, UpdateTaskResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -27,6 +27,28 @@ export const getTimesheet = <ThrowOnError extends boolean = false>(options: Opti
  * Latest exchange rates (ECB reference rates via Frankfurter, cached for an hour)
  */
 export const getRates = <ThrowOnError extends boolean = false>(options: Options<GetRatesData, ThrowOnError>): RequestResult<GetRatesResponses, GetRatesErrors, ThrowOnError> => (options.client ?? client).get<GetRatesResponses, GetRatesErrors, ThrowOnError>({ url: '/api/rates', ...options });
+
+/**
+ * Remove the tax setup
+ */
+export const deleteTaxSettings = <ThrowOnError extends boolean = false>(options?: Options<DeleteTaxSettingsData, ThrowOnError>): RequestResult<DeleteTaxSettingsResponses, DeleteTaxSettingsErrors, ThrowOnError> => (options?.client ?? client).delete<DeleteTaxSettingsResponses, DeleteTaxSettingsErrors, ThrowOnError>({ url: '/api/tax-settings', ...options });
+
+/**
+ * Tax setup for the net earnings estimate; null until configured
+ */
+export const getTaxSettings = <ThrowOnError extends boolean = false>(options?: Options<GetTaxSettingsData, ThrowOnError>): RequestResult<GetTaxSettingsResponses, GetTaxSettingsErrors, ThrowOnError> => (options?.client ?? client).get<GetTaxSettingsResponses, GetTaxSettingsErrors, ThrowOnError>({ url: '/api/tax-settings', ...options });
+
+/**
+ * Save the tax setup
+ */
+export const putTaxSettings = <ThrowOnError extends boolean = false>(options: Options<PutTaxSettingsData, ThrowOnError>): RequestResult<PutTaxSettingsResponses, PutTaxSettingsErrors, ThrowOnError> => (options.client ?? client).put<PutTaxSettingsResponses, PutTaxSettingsErrors, ThrowOnError>({
+    url: '/api/tax-settings',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * All tasks, most recently created first

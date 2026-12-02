@@ -72,6 +72,70 @@ export type Rates = {
     };
 };
 
+export type OtherIncomeOutput = {
+    /**
+     * Gross pay from employment
+     */
+    employment: number;
+    /**
+     * Self-employed profit
+     */
+    selfEmployment: number;
+};
+
+export type TaxSettingsOutput = {
+    system: 'uk' | 'us';
+    /**
+     * england also covers Wales and Northern Ireland
+     */
+    ukRegion: 'england' | 'scotland';
+    usFilingStatus: 'single' | 'joint' | 'separate' | 'head';
+    /**
+     * Flat state/local income tax, percent of profit
+     */
+    usStateRate: number;
+    /**
+     * Earnings not tracked in Krono, by tax year (e.g. uk-2026), in that system's currency
+     */
+    otherIncome: {
+        [key: string]: OtherIncomeOutput;
+    };
+};
+
+export type TaxSettingsResult = {
+    settings: TaxSettingsOutput | null;
+};
+
+export type OtherIncome = {
+    /**
+     * Gross pay from employment
+     */
+    employment: number;
+    /**
+     * Self-employed profit
+     */
+    selfEmployment: number;
+};
+
+export type TaxSettings = {
+    system: 'uk' | 'us';
+    /**
+     * england also covers Wales and Northern Ireland
+     */
+    ukRegion: 'england' | 'scotland';
+    usFilingStatus: 'single' | 'joint' | 'separate' | 'head';
+    /**
+     * Flat state/local income tax, percent of profit
+     */
+    usStateRate: number;
+    /**
+     * Earnings not tracked in Krono, by tax year (e.g. uk-2026), in that system's currency
+     */
+    otherIncome: {
+        [key: string]: OtherIncome;
+    };
+};
+
 export type UpdateTask = {
     /**
      * Rename. If another task already has this name, the two are merged into it.
@@ -180,6 +244,89 @@ export type GetRatesResponses = {
 };
 
 export type GetRatesResponse = GetRatesResponses[keyof GetRatesResponses];
+
+export type DeleteTaxSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/tax-settings';
+};
+
+export type DeleteTaxSettingsErrors = {
+    /**
+     * Not signed in
+     */
+    401: Error;
+};
+
+export type DeleteTaxSettingsError = DeleteTaxSettingsErrors[keyof DeleteTaxSettingsErrors];
+
+export type DeleteTaxSettingsResponses = {
+    /**
+     * Removed
+     */
+    204: void;
+};
+
+export type DeleteTaxSettingsResponse = DeleteTaxSettingsResponses[keyof DeleteTaxSettingsResponses];
+
+export type GetTaxSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/tax-settings';
+};
+
+export type GetTaxSettingsErrors = {
+    /**
+     * Not signed in
+     */
+    401: Error;
+};
+
+export type GetTaxSettingsError = GetTaxSettingsErrors[keyof GetTaxSettingsErrors];
+
+export type GetTaxSettingsResponses = {
+    /**
+     * Tax settings
+     */
+    200: TaxSettingsResult;
+};
+
+export type GetTaxSettingsResponse = GetTaxSettingsResponses[keyof GetTaxSettingsResponses];
+
+export type PutTaxSettingsData = {
+    body: TaxSettings;
+    path?: never;
+    query?: never;
+    url: '/api/tax-settings';
+};
+
+export type PutTaxSettingsErrors = {
+    /**
+     * Validation Error
+     */
+    400: {
+        success: false;
+        error: Array<unknown>;
+        data: unknown;
+    };
+    /**
+     * Not signed in
+     */
+    401: Error;
+};
+
+export type PutTaxSettingsError = PutTaxSettingsErrors[keyof PutTaxSettingsErrors];
+
+export type PutTaxSettingsResponses = {
+    /**
+     * Saved settings
+     */
+    200: TaxSettingsResult;
+};
+
+export type PutTaxSettingsResponse = PutTaxSettingsResponses[keyof PutTaxSettingsResponses];
 
 export type ListTasksData = {
     body?: never;

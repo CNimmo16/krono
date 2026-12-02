@@ -211,6 +211,175 @@
         ],
         "additionalProperties": false
       },
+      "OtherIncomeOutput": {
+        "type": "object",
+        "properties": {
+          "employment": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "Gross pay from employment"
+          },
+          "selfEmployment": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "Self-employed profit"
+          }
+        },
+        "required": [
+          "employment",
+          "selfEmployment"
+        ],
+        "additionalProperties": false
+      },
+      "TaxSettingsOutput": {
+        "type": "object",
+        "properties": {
+          "system": {
+            "type": "string",
+            "enum": [
+              "uk",
+              "us"
+            ]
+          },
+          "ukRegion": {
+            "type": "string",
+            "enum": [
+              "england",
+              "scotland"
+            ],
+            "description": "england also covers Wales and Northern Ireland"
+          },
+          "usFilingStatus": {
+            "type": "string",
+            "enum": [
+              "single",
+              "joint",
+              "separate",
+              "head"
+            ]
+          },
+          "usStateRate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 50,
+            "description": "Flat state/local income tax, percent of profit"
+          },
+          "otherIncome": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^(uk|us)-\\d{4}$"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/OtherIncomeOutput"
+            },
+            "description": "Earnings not tracked in Krono, by tax year (e.g. uk-2026), in that system's currency"
+          }
+        },
+        "required": [
+          "system",
+          "ukRegion",
+          "usFilingStatus",
+          "usStateRate",
+          "otherIncome"
+        ],
+        "additionalProperties": false
+      },
+      "TaxSettingsResult": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaxSettingsOutput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "additionalProperties": false
+      },
+      "OtherIncome": {
+        "type": "object",
+        "properties": {
+          "employment": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "Gross pay from employment"
+          },
+          "selfEmployment": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000000,
+            "description": "Self-employed profit"
+          }
+        },
+        "required": [
+          "employment",
+          "selfEmployment"
+        ]
+      },
+      "TaxSettings": {
+        "type": "object",
+        "properties": {
+          "system": {
+            "type": "string",
+            "enum": [
+              "uk",
+              "us"
+            ]
+          },
+          "ukRegion": {
+            "type": "string",
+            "enum": [
+              "england",
+              "scotland"
+            ],
+            "description": "england also covers Wales and Northern Ireland"
+          },
+          "usFilingStatus": {
+            "type": "string",
+            "enum": [
+              "single",
+              "joint",
+              "separate",
+              "head"
+            ]
+          },
+          "usStateRate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 50,
+            "description": "Flat state/local income tax, percent of profit"
+          },
+          "otherIncome": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^(uk|us)-\\d{4}$"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/OtherIncome"
+            },
+            "description": "Earnings not tracked in Krono, by tax year (e.g. uk-2026), in that system's currency"
+          }
+        },
+        "required": [
+          "system",
+          "ukRegion",
+          "usFilingStatus",
+          "usStateRate",
+          "otherIncome"
+        ]
+      },
       "UpdateTask": {
         "type": "object",
         "properties": {
@@ -443,6 +612,126 @@
             "required": true
           }
         ]
+      }
+    },
+    "/api/tax-settings": {
+      "get": {
+        "operationId": "getTaxSettings",
+        "tags": [
+          "tax"
+        ],
+        "summary": "Tax setup for the net earnings estimate; null until configured",
+        "responses": {
+          "200": {
+            "description": "Tax settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxSettingsResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putTaxSettings",
+        "tags": [
+          "tax"
+        ],
+        "summary": "Save the tax setup",
+        "responses": {
+          "200": {
+            "description": "Saved settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxSettingsResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ]
+                    },
+                    "error": {
+                      "type": "array",
+                      "items": {}
+                    },
+                    "data": {}
+                  },
+                  "required": [
+                    "success",
+                    "error",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaxSettings"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteTaxSettings",
+        "tags": [
+          "tax"
+        ],
+        "summary": "Remove the tax setup",
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/tasks": {

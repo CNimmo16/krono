@@ -50,16 +50,20 @@ Everything except `/api/auth/*` and `/api/openapi.json` needs a session cookie (
 Time is grouped by task name; the hourly rate and its currency belong to the task, so they apply to all of its
 entries. Period totals are converted into the display currency chosen in the header.
 
-| Method | Path                       |                                                                                                            |
-| ------ | -------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/timesheet?from=&to=` | Entries in `[from, to)` grouped by task, plus the running timer                                            |
-| GET    | `/api/tasks`               | All tasks (used for name suggestions)                                                                      |
-| GET    | `/api/rates?base=`         | Latest exchange rates (ECB reference rates via [Frankfurter](https://frankfurter.dev), cached 1h)          |
-| PATCH  | `/api/tasks/{id}`          | Rename a task and/or set its hourly rate and currency; renaming onto an existing name merges the two       |
-| POST   | `/api/entries/start`       | Start a timer by `taskId` or `name` (find-or-create, with `currency` for new tasks); stops any running one |
-| POST   | `/api/entries/{id}/stop`   | Stop a timer                                                                                               |
-| PATCH  | `/api/entries/{id}`        | Adjust start/stop times                                                                                    |
-| DELETE | `/api/entries/{id}`        | Delete an entry                                                                                            |
+Net earnings are estimated in the browser by `src/shared/tax.ts` (UK and US). Its rate tables are per tax year, so
+add the new year's when it's published; until then the latest known year is used and the tooltip says so.
+
+| Method           | Path                       |                                                                                                            |
+| ---------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| GET              | `/api/timesheet?from=&to=` | Entries in `[from, to)` grouped by task, plus the running timer                                            |
+| GET              | `/api/tasks`               | All tasks (used for name suggestions)                                                                      |
+| GET              | `/api/rates?base=`         | Latest exchange rates (ECB reference rates via [Frankfurter](https://frankfurter.dev), cached 1h)          |
+| GET, PUT, DELETE | `/api/tax-settings`        | Tax setup for the net earnings estimate                                                                    |
+| PATCH            | `/api/tasks/{id}`          | Rename a task and/or set its hourly rate and currency; renaming onto an existing name merges the two       |
+| POST             | `/api/entries/start`       | Start a timer by `taskId` or `name` (find-or-create, with `currency` for new tasks); stops any running one |
+| POST             | `/api/entries/{id}/stop`   | Stop a timer                                                                                               |
+| PATCH            | `/api/entries/{id}`        | Adjust start/stop times                                                                                    |
+| DELETE           | `/api/entries/{id}`        | Delete an entry                                                                                            |
 
 Set `BETTER_AUTH_URL` (e.g. `https://krono.example.com`) if the app is served from a custom domain or behind a proxy;
 otherwise the request origin is used as the passkey relying party.

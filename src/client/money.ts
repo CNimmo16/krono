@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { CURRENCIES, type Currency } from "../shared/currencies";
-import type { Rates } from "./api";
+import type { Entry, Rates } from "./api";
+
+/** An entry's duration; a running one counts up to `now`. */
+export const entryMs = (e: Entry, now: number) =>
+  (e.stoppedAt ? Date.parse(e.stoppedAt) : now) - Date.parse(e.startedAt);
+
+/** What `ms` of work earns at an hourly rate. */
+export const earned = (ms: number, rate: number | null) => (rate == null ? 0 : (ms / 3_600_000) * rate);
 
 const formatters = new Map<string, Intl.NumberFormat>();
 const formatter = (currency: string, display: "symbol" | "narrowSymbol" = "symbol") => {

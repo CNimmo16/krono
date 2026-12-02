@@ -4,6 +4,7 @@ import { z } from "zod";
 import { createAuth, type Auth, type AuthEnv, type SessionUser } from "./auth";
 import { CURRENCIES, DEFAULT_CURRENCY } from "../shared/currencies";
 import { getRates } from "./rates";
+import { TAX_SYSTEMS, UK_REGIONS, US_FILING_STATUSES } from "../shared/tax";
 
 export type Bindings = AuthEnv & { ASSETS: Fetcher };
 export type AppEnv = { Bindings: Bindings; Variables: { auth: Auth; user: SessionUser } };
@@ -89,6 +90,27 @@ const Rates = z
     rates: z.record(z.enum(CURRENCIES), z.number()).describe("Units of each currency per 1 unit of base"),
   })
   .meta({ ref: "Rates" });
+
+const OtherIncome = z
+  .object({
+    employment: z.number().nonnegative().max(1e9).describe("Gross pay from employment"),
+    selfEmployment: z.number().nonnegative().max(1e9).describe("Self-employed profit"),
+  })
+  .meta({ ref: "OtherIncome" });
+
+const TaxSettings = z
+  .object({
+    system: z.enum(TAX_SYSTEMS),
+    ukRegion: z.enum(UK_REGIONS).describe("england also covers Wales and Northern Ireland"),
+    usFilingStatus: z.enum(US_FILING_STATUSES),
+    usStateRate: z.number().min(0).max(50).describe("Flat state/local income tax, percent of profit"),
+    otherIncome: z
+      .record(z.string().regex(/^(uk|us)-\d{4}$/), OtherIncome)
+      .describe("Earnings not tracked in Krono, by tax year (e.g. uk-2026), in that system's currency"),
+  })
+  .meta({ ref: "TaxSettings" });
+
+const TaxSettingsResult = z.object({ settings: TaxSettings.nullable() }).meta({ ref: "TaxSettingsResult" });
 
 const ErrorBody = z.object({ error: z.string() }).meta({ ref: "Error" });
 const IdParam = z.object({ id: z.coerce.number().int().positive() });
@@ -196,6 +218,55 @@ export const api = new Hono<AppEnv>()
         console.error("rates", e);
         return c.json({ error: "Exchange rates are unavailable right now" }, 502);
       }
+    },
+  )
+  .get(
+    "/tax-settings",
+    describeRoute({
+      operationId: "getTaxSettings",
+      tags: ["tax"],
+      summary: "Tax setup for the net earnings estimate; null until configured",
+      responses: { 200: json(TaxSettingsResult, "Tax settings"), 401: unauthorized },
+    }),
+    async (c) => {
+      const row = await c.env.DB.prepare("SELECT settings FROM tax_settings WHERE user_id = ?")
+        .bind(c.var.user.id)
+        .first<{ settings: string }>();
+      const parsed = row && TaxSettings.safeParse(JSON.parse(row.settings));
+      return c.json({ settings: parsed?.success ? parsed.data : null }, 200);
+    },
+  )
+  .put(
+    "/tax-settings",
+    describeRoute({
+      operationId: "putTaxSettings",
+      tags: ["tax"],
+      summary: "Save the tax setup",
+      responses: { 200: json(TaxSettingsResult, "Saved settings"), 401: unauthorized },
+    }),
+    validator("json", TaxSettings),
+    async (c) => {
+      const settings = c.req.valid("json");
+      await c.env.DB.prepare(
+        `INSERT INTO tax_settings (user_id, settings) VALUES (?, ?)
+         ON CONFLICT (user_id) DO UPDATE SET settings = excluded.settings`,
+      )
+        .bind(c.var.user.id, JSON.stringify(settings))
+        .run();
+      return c.json({ settings }, 200);
+    },
+  )
+  .delete(
+    "/tax-settings",
+    describeRoute({
+      operationId: "deleteTaxSettings",
+      tags: ["tax"],
+      summary: "Remove the tax setup",
+      responses: { 204: { description: "Removed" }, 401: unauthorized },
+    }),
+    async (c) => {
+      await c.env.DB.prepare("DELETE FROM tax_settings WHERE user_id = ?").bind(c.var.user.id).run();
+      return c.body(null, 204);
     },
   )
   .get(

@@ -3,8 +3,8 @@
 import { queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { deleteEntry, getRates, getTimesheet, listTasks, type Options, startEntry, stopEntry, updateEntry, updateTask } from '../sdk.gen';
-import type { DeleteEntryData, DeleteEntryError, DeleteEntryResponse, GetRatesData, GetRatesError, GetRatesResponse, GetTimesheetData, GetTimesheetError, GetTimesheetResponse, ListTasksData, ListTasksError, ListTasksResponse, StartEntryData, StartEntryError, StartEntryResponse, StopEntryData, StopEntryError, StopEntryResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse, UpdateTaskData, UpdateTaskError, UpdateTaskResponse } from '../types.gen';
+import { deleteEntry, deleteTaxSettings, getRates, getTaxSettings, getTimesheet, listTasks, type Options, putTaxSettings, startEntry, stopEntry, updateEntry, updateTask } from '../sdk.gen';
+import type { DeleteEntryData, DeleteEntryError, DeleteEntryResponse, DeleteTaxSettingsData, DeleteTaxSettingsError, DeleteTaxSettingsResponse, GetRatesData, GetRatesError, GetRatesResponse, GetTaxSettingsData, GetTaxSettingsError, GetTaxSettingsResponse, GetTimesheetData, GetTimesheetError, GetTimesheetResponse, ListTasksData, ListTasksError, ListTasksResponse, PutTaxSettingsData, PutTaxSettingsError, PutTaxSettingsResponse, StartEntryData, StartEntryError, StartEntryResponse, StopEntryData, StopEntryError, StopEntryResponse, UpdateEntryData, UpdateEntryError, UpdateEntryResponse, UpdateTaskData, UpdateTaskError, UpdateTaskResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -74,6 +74,58 @@ export const getRatesOptions = (options: Options<GetRatesData>) => queryOptions<
     },
     queryKey: getRatesQueryKey(options)
 });
+
+/**
+ * Remove the tax setup
+ */
+export const deleteTaxSettingsMutation = (options?: Partial<Options<DeleteTaxSettingsData>>): UseMutationOptions<DeleteTaxSettingsResponse, DeleteTaxSettingsError, Options<DeleteTaxSettingsData>> => {
+    const mutationOptions: UseMutationOptions<DeleteTaxSettingsResponse, DeleteTaxSettingsError, Options<DeleteTaxSettingsData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await deleteTaxSettings({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const getTaxSettingsQueryKey = (options?: Options<GetTaxSettingsData>) => createQueryKey('getTaxSettings', options);
+
+/**
+ * Tax setup for the net earnings estimate; null until configured
+ */
+export const getTaxSettingsOptions = (options?: Options<GetTaxSettingsData>) => queryOptions<GetTaxSettingsResponse, GetTaxSettingsError, GetTaxSettingsResponse, ReturnType<typeof getTaxSettingsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getTaxSettings({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getTaxSettingsQueryKey(options)
+});
+
+/**
+ * Save the tax setup
+ */
+export const putTaxSettingsMutation = (options?: Partial<Options<PutTaxSettingsData>>): UseMutationOptions<PutTaxSettingsResponse, PutTaxSettingsError, Options<PutTaxSettingsData>> => {
+    const mutationOptions: UseMutationOptions<PutTaxSettingsResponse, PutTaxSettingsError, Options<PutTaxSettingsData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await putTaxSettings({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
 
 export const listTasksQueryKey = (options?: Options<ListTasksData>) => createQueryKey('listTasks', options);
 
