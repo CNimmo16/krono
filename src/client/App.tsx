@@ -115,6 +115,16 @@ function Tracker({ email }: { email: string }) {
   // Only while a start is in flight: the new entry has a temporary id that can't be stopped or edited yet.
   const busy = start.isPending;
 
+  // Show a running timer in the tab title, e.g. "▶ 00:12:34 · Website redesign — Krono", so it's visible
+  // from other tabs.
+  const titleText = running
+    ? `▶ ${formatDuration(now - Date.parse(running.entry.startedAt))} · ${running.task.name || "(no description)"} — Krono`
+    : "Krono";
+  useEffect(() => {
+    document.title = titleText;
+  }, [titleText]);
+  useEffect(() => () => void (document.title = "Krono"), []);
+
   const error =
     timesheet.error ?? start.error ?? stop.error ?? updateTask.error ?? updateEntry.error ?? remove.error;
 
